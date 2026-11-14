@@ -173,6 +173,11 @@ dialog{ border:1px solid var(--line2); border-radius:10px; background:var(--pane
 dialog::backdrop{ background:rgba(0,0,0,.35); }
 .dlg{ padding:16px 18px; }
 .dlg h3{ margin:0; }
+.guide{ max-width:720px; max-height:85vh; overflow:auto; font-size:13.5px; line-height:1.5; }
+.guide h4{ margin:16px 0 6px; font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--accent); }
+.guide ol, .guide ul{ margin:0; padding-left:20px; }
+.guide li{ margin:4px 0; }
+.guide .muted{ color:var(--faint); font-size:12px; margin-top:14px; }
 .dlg-row{ display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
 .grow{ flex:1; }
 .toast{ position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:var(--fg); color:var(--bg); padding:8px 14px; border-radius:6px; opacity:0; pointer-events:none; transition:opacity .2s; font-size:13px; z-index:20; }

@@ -17,6 +17,7 @@
     </div>
   </div>
   <div class="actions">
+    <button class="btn" id="btnGuide" title="How to use this app">? Guide</button>
     <button class="btn" id="btnNew" title="Start a new project with default values">New</button>
     <button class="btn" id="btnOpen" title="Open a saved project or import a file">Open</button>
     <button class="btn" id="btnSave" title="Save this project in this browser">Save</button>
@@ -48,6 +49,48 @@
       <button class="btn" value="cancel">Close</button>
     </div>
   </form>
+</dialog>
+
+<dialog id="dlgGuide">
+  <div class="dlg guide">
+    <div class="dlg-row"><h3>How to use the Screw Conveyor Estimator</h3><span class="grow"></span><button class="btn" id="btnGuideClose" type="button">Close</button></div>
+
+    <h4>Quick estimate in 5 steps</h4>
+    <ol>
+      <li><b>Section 1 · Duty:</b> pick the material, type the capacity (t/h), length (m) and incline. Leave the diameter on <i>Auto</i>. Choose the material of construction and the quantity.</li>
+      <li><b>Read the results on the right.</b> Green = design OK. Orange = OK, read the notes. Red = not acceptable; the red line says what to change.</li>
+      <li><b>Adjust if needed.</b> Open sections 2–7 only to change something: a thicker flight, stainless trough, support legs, a VFD… Every folded heading shows its current settings.</li>
+      <li><b>BOQ &amp; cost tab:</b> check the all-in rates above the table (set once, remembered). Type a vendor price in any Amount box to use it instead of the calculated one.</li>
+      <li><b>Save, then Print / PDF or Export Excel.</b> Fill section 8 so the documents carry the client, project and tag.</li>
+    </ol>
+
+    <h4>How the design is calculated</h4>
+    <ul>
+      <li><b>Speed</b> from the volume per revolution, exactly as the J&amp;H calculator. The app checks it against the recommended maximum speed for the material and keeps the product speed below 0.6 m/s.</li>
+      <li><b>Absorbed power</b> = the J&amp;H formula: Q × L × (λ + lift) ÷ 367. Enter the same screw in J&amp;H and you get the same kW.</li>
+      <li><b>Motor</b> = absorbed power ÷ drive efficiency × service factor (1.25), rounded up to a standard size.</li>
+      <li><b>Shaft, pipe and hangers</b> are sized for the full motor torque and for a sag of no more than 1 % of the diameter.</li>
+      <li><b>Weights</b> come from the real geometry (flight area, pipe, trough developed width, plates, flanges, spouts, supports) and were checked against manufacturers' catalogue weights.</li>
+      <li><b>Prices</b> = weight × your all-in rate per kg for each group (screw, machined parts, trough, supports), plus bought-out items and services, then overhead, contingency and profit.</li>
+    </ul>
+    <p>Open <b>Calculation details</b> under the results to see every number used.</p>
+
+    <h4>Saving and sharing</h4>
+    <ul>
+      <li><b>Save</b> keeps the project in this browser on this PC. <b>Open</b> lists them; <b>Download</b> there makes a backup file you can email. Colleagues load it with <b>Import file…</b>.</li>
+      <li>Rates are shared the same way: <b>Open → Download all projects</b> includes them.</li>
+      <li>Clearing the browser history deletes saved projects, so download a backup now and then.</li>
+    </ul>
+
+    <h4>Where to be careful</h4>
+    <ul>
+      <li>This is a <b>preliminary estimate (±20–25 %)</b>. Confirm with detailed design and vendor quotes before an order.</li>
+      <li>Bought-out prices (motor, bearings, extras) are budget formulas until you type real quotes.</li>
+      <li>Not covered: vertical screws (&gt; 45°), flood-loaded feeder screws, screw presses, materials above 200 °C, food-grade polished finishes.</li>
+      <li>Material values are typical. Use the client's tested bulk density when you have it.</li>
+    </ul>
+    <p class="muted">Design method: J&amp;H / DIN 15262 power with CEMA component checks. See HOW-TO-USE.md in the app folder for the full description.</p>
+  </div>
 </dialog>
 
 <div id="toast" class="toast" role="status"></div>

@@ -25,7 +25,7 @@
   });
 
   /* which collapsible sections are open (remembered between sessions) */
-  const OPEN_DEF = { project:false, duty:true, material:false, screw:false, build:false, extras:false, calc:false, raw:true, rates:false };
+  const OPEN_DEF = { duty:true, material:false, screw:false, shaft:false, drive:false, trough:false, extras:false, project:false, calc:false, rates:false };
   const S = { inp:DEF(), rates:Object.assign({}, SC.DEFAULT_RATES), step:'design', open:Object.assign({}, OPEN_DEF),
               printPrices:true, R:null, B:null, C:null };
 
@@ -101,77 +101,91 @@
   /* =================================================================
      TAB 1 — DESIGN  (inputs left, results right)
      ================================================================= */
+  /* one-click material of construction: sets screw, trough and supports together */
+  function mocAllSelect(){
+    const i = S.inp, same = i.mocScrew === i.mocTrough && i.mocTrough === i.mocStruct;
+    const o = mapOpts(D_.mocs).concat(same ? [] : [['mixed', `Mixed (screw ${i.mocScrew}, trough ${i.mocTrough}, supports ${i.mocStruct})`]]);
+    return `<label class="f"><span title="Sets the screw, trough and supports together. Change them individually in section 6.">Material of construction <i>ⓘ</i></span><div class="in"><select data-k="mocAll">${opts(o, same ? i.mocScrew : 'mixed')}</select></div></label>`;
+  }
+
+  /* Design-tab inputs: numbered sections in working order.
+     Section 1 is all a quick estimate needs; the rest are pre-filled and folded. */
   function designInputs(){
     return `<div class="card inputs">
-      ${sec('duty', 'Duty', `<div class="grid">
+      ${sec('duty', '1 · Duty — what to convey', `<div class="grid">
         ${materialSelect()}
-        ${field('tph','Design capacity',{unit:'t/h', help:'Use the design (maximum) rate, not the average.'})}
-        ${field('L','Conveyor length (overall)',{unit:'m', help:'End plate to end plate, measured along the screw.'})}
-        ${field('angle','Incline angle',{unit:'°', help:'0 for horizontal. Above ~20° consider a tubular housing.'})}
-        ${field('Dsel','Screw diameter',{type:'sel', options:sizeOpts()})}
+        ${field('tph','Capacity',{unit:'t/h', help:'Design (maximum) rate, not the average.'})}
+        ${field('L','Conveyor length',{unit:'m', help:'Overall, end plate to end plate, measured along the screw.'})}
+        ${field('angle','Incline',{unit:'°', help:'0 = horizontal. Above about 20° use a tubular housing.'})}
+        ${field('Dsel','Screw diameter',{type:'sel', options:sizeOpts(), help:'Auto picks the smallest standard screw within the recommended speed for the material.'})}
         ${S.inp.Dsel === 'custom' ? field('Dcustom','Custom diameter',{unit:'mm'}) : ''}
-        ${field('trough','Trough type',{type:'sel', options:mapOpts(D_.troughTypes)})}
-        ${field('mocTrough','Trough material',{type:'sel', options:mapOpts(D_.mocs)})}
-        ${field('mocScrew','Screw material',{type:'sel', options:mapOpts(D_.mocs)})}
+        ${mocAllSelect()}
+        ${field('qty','Quantity',{unit:'nos', min:1, step:1, help:'Identical conveyors in this enquiry.'})}
       </div>`)}
-      ${sec('material', 'Material properties', `<div class="grid">
-        ${field('matName','Material name (for documents)',{type:'text'})}
-        ${field('rho','Bulk density (as conveyed)',{unit:'kg/m³', help:'Use the loose / aerated density for powders such as cement.'})}
-        ${field('fillPct','Trough fill',{unit:'%', ph:'', help:'Blank = typical for this material. J&H: 30 % poor-flowing, 45 % free-flowing, up to 80 % extraction screws.'})}
-        ${field('lam','Power factor λ',{help:'Same as the J&H calculator (DIN 15262). Typical 2–4; sticky or abrasive up to 6.5.'})}
-        ${field('abr','Abrasiveness',{type:'sel', options:[['0','Non-abrasive'],['1','Mildly abrasive'],['2','Abrasive']]})}
-        ${field('lump','Max lump size',{unit:'mm', help:'Largest particle dimension. 0 for powders.'})}
+      ${sec('material', '2 · Material properties', `<div class="grid">
+        ${field('matName','Name on documents',{type:'text'})}
+        ${field('rho','Bulk density',{unit:'kg/m³', help:'As conveyed — use the loose / aerated density for powders such as cement.'})}
+        ${field('fillPct','Trough fill',{unit:'%', ph:'', help:'Blank = typical for this material. 30 % for poor-flowing or abrasive, 45 % for free-flowing grain, up to 80 % for extraction screws.'})}
+        ${field('lam','Power factor λ',{help:'Same as the J&H calculator. Typical 2–4; sticky or abrasive up to 6.5.'})}
+        ${field('abr','Abrasiveness',{type:'sel', options:[['0','Non-abrasive'],['1','Mildly abrasive'],['2','Abrasive']], help:'Sets the recommended speed and the bearing / wear advice.'})}
+        ${field('temp','Temperature',{unit:'°C'})}
+        ${field('lump','Max lump size',{unit:'mm', help:'Largest particle. 0 for powders.'})}
         ${field('lumpClass','Lump class',{type:'sel', options:mapOpts(D_.lumpClasses)})}
-        ${field('temp','Material temperature',{unit:'°C'})}
         ${ro('Volume flow','Qv','m³/h')}
         ${ro('Lift height','H','m')}
       </div>`)}
-      ${sec('screw', 'Screw, shaft, hangers & drive', `<div class="grid">
-        ${field('pitchType','Pitch',{type:'sel', options:mapOpts(D_.pitches).concat([['custom','Custom pitch…']])})}
+      ${sec('screw', '3 · Screw', `<div class="grid">
+        ${field('pitchType','Pitch',{type:'sel', options:mapOpts(D_.pitches).concat([['custom','Custom pitch…']]), help:'Full pitch (= diameter) for most duties. Short / half pitch for inclines and metering.'})}
         ${S.inp.pitchType === 'custom' ? field('pitch','Custom pitch',{unit:'mm'}) : ''}
         ${field('flight','Flight type',{type:'sel', options:mapOpts(D_.flights)})}
+        ${field('flightFab','Flight construction',{type:'sel', options:mapOpts(D_.flightFabs), help:'Sectional = cut and pressed from plate (any size). Helicoid = cold-rolled strip, lighter and cheaper, up to Ø400.'})}
+        ${field('tFl','Flight thickness',{unit:'mm', ph:'auto', help:'Blank = standard for the size. Use 6–8 mm for abrasive materials.'})}
         ${field('paddles','Mixing paddles per pitch',{type:'sel', options:[0,1,2,3,4].map(n => [String(n), n ? String(n) : 'None'])})}
-        ${field('flightFab','Flight construction',{type:'sel', options:mapOpts(D_.flightFabs)})}
-        ${field('tFl','Flight thickness',{unit:'mm', ph:'auto'})}
         ${field('hand','Hand',{type:'sel', options:[['RH','Right-hand'],['LH','Left-hand']]})}
-        ${field('pipeMode','Centre pipe',{type:'sel', options:pipeOpts()})}
-        ${field('shaftMode','Shaft diameter',{type:'sel', options:shaftOpts()})}
+        ${field('pipeMode','Centre pipe',{type:'sel', options:pipeOpts(), help:'Auto picks a pipe that fits the shaft and carries the torque; a heavier pipe reduces sag.'})}
+        ${field('mocScrew','Screw material',{type:'sel', options:mapOpts(D_.mocs)})}
+      </div>`)}
+      ${sec('shaft', '4 · Shafts & bearings', `<div class="grid">
+        ${field('shaftMode','Shaft diameter',{type:'sel', options:shaftOpts(), help:'Auto picks the smallest standard shaft that carries the full motor torque.'})}
         ${field('shaftMat','Shaft material',{type:'sel', options:mapOpts(D_.shaftMats)})}
-        ${field('hangerPolicy','Long screws',{type:'sel', options:[['hangers','Add hanger bearings as needed'],['pipe','Prefer heavier pipe (fewer hangers)']]})}
-        ${field('hangerType','Hanger bearing type',{type:'sel', options:mapOpts(D_.hangerBearings)})}
-        ${field('maxSection','Max one-piece screw length',{unit:'m', help:'Longest screw section you can fabricate / transport. 6 m suits standard pipe lengths.'})}
+        ${field('endBearing','End bearings',{type:'sel', options:mapOpts(D_.endBearings)})}
+        ${field('seal','Shaft seals',{type:'sel', options:mapOpts(D_.seals)})}
+        ${field('hangerPolicy','Long screws',{type:'sel', options:[['hangers','Add hanger bearings as needed'],['pipe','Prefer heavier pipe (fewer hangers)']], help:'Hangers are added when the screw would sag more than 1 % of its diameter.'})}
+        ${field('hangerType','Hanger bearing type',{type:'sel', options:mapOpts(D_.hangerBearings), help:'Hard iron for abrasive materials.'})}
+        ${field('maxSection','Max one-piece screw length',{unit:'m', help:'Longest screw section you can fabricate and transport. 6 m suits standard pipe lengths.'})}
+      </div>`)}
+      ${sec('drive', '5 · Drive', `<div class="grid">
         ${field('drive','Drive arrangement',{type:'sel', options:mapOpts(D_.drives, v => `${v.label} (η ${v.eff})`)})}
         ${field('serviceFactor','Motor service factor',{help:'Motor = absorbed power ÷ drive efficiency × this factor, rounded up to the next standard size. 1.25 is usual; 1.5 for frequent starts or sticky material.'})}
       </div>`)}
-      ${sec('build', 'Construction details', `<div class="grid">
+      ${sec('trough', '6 · Trough & construction', `<div class="grid">
+        ${field('trough','Trough type',{type:'sel', options:mapOpts(D_.troughTypes)})}
+        ${field('mocTrough','Trough & cover material',{type:'sel', options:mapOpts(D_.mocs)})}
         ${field('mocStruct','Supports & drive base material',{type:'sel', options:mapOpts(D_.mocs)})}
         ${field('tTr','Trough thickness',{unit:'mm', ph:'auto'})}
         ${field('tCv','Cover thickness',{unit:'mm', ph:'auto'})}
         ${field('tEnd','End plate thickness',{unit:'mm', ph:'auto'})}
-        ${field('trSec','Trough section length',{unit:'m', help:'Length of each bolted trough section (sheet length). Sets the number of joint flanges and supports.'})}
+        ${field('trSec','Trough section length',{unit:'m', help:'Length of each bolted trough section. Sets the number of joint flanges and supports.'})}
         ${field('inlets','Inlet spouts',{unit:'nos', step:1, min:0})}
         ${field('outlets','Discharge spouts',{unit:'nos', step:1, min:0})}
-        ${field('legH','Support leg height (0 = feet only)',{unit:'m'})}
-        ${field('endBearing','End bearings',{type:'sel', options:mapOpts(D_.endBearings)})}
-        ${field('seal','Shaft seals',{type:'sel', options:mapOpts(D_.seals)})}
+        ${field('legH','Support leg height',{unit:'m', help:'0 = feet only, mounted on the client structure.'})}
         ${field('paintSpec','Paint system (text for BOQ)',{type:'text'})}
         ${field('covers','Bolted covers included',{type:'chk'})}
         ${field('paintInside','Paint inside trough & screw',{type:'chk'})}
       </div>`)}
-      ${sec('extras', 'Optional extras', `<div class="extras"><span class="hd"></span><span class="hd">Item</span><span class="hd">Qty</span><span class="hd">Unit price (${esc(cur())})</span>
+      ${sec('extras', '7 · Optional extras', `<div class="extras"><span class="hd"></span><span class="hd">Item</span><span class="hd">Qty</span><span class="hd">Unit price (${esc(cur())})</span>
         ${D_.extras.map(x => { const e = S.inp.extras[x.key] || {}; const dflt = x.base + x.perKw*(S.R ? S.R.motorKw : 0);
           return `<input type="checkbox" data-x="${x.key}.on"${e.on ? ' checked' : ''}><span>${esc(x.label)}</span>
           <input type="number" data-x="${x.key}.qty" value="${esc(e.qty || 1)}" min="1" step="1">
           <input type="number" data-x="${x.key}.price" value="${esc(e.price != null && e.price !== '' ? e.price : '')}" placeholder="${Math.round(dflt)}">`; }).join('')}
       </div>`)}
-      ${sec('project', 'Project details', `<div class="grid">
+      ${sec('project', '8 · Project details (for documents)', `<div class="grid">
         ${field('client','Client',{type:'text'})}
         ${field('project','Project / enquiry no.',{type:'text'})}
         ${field('tag','Equipment tag',{type:'text'})}
         ${field('preparedBy','Prepared by',{type:'text'})}
         ${field('date','Date',{type:'date'})}
         ${field('rev','Revision',{type:'text'})}
-        ${field('qty','Quantity of identical conveyors',{unit:'nos', min:1, step:1})}
       </div>`)}
     </div>`;
   }
@@ -397,10 +411,12 @@
     document.querySelectorAll('[data-out]').forEach(el => { el.textContent = out[el.dataset.out] != null ? out[el.dataset.out] : '—'; });
     const i = S.inp, nExtra = D_.extras.filter(x => (i.extras[x.key] || {}).on).length;
     const sums = {
-      duty: `${esc(i.matName)} · ${fmt(R.Qt,1)} t/h · ${fmt(R.L,2)} m`,
+      duty: `${esc(i.matName)} · ${fmt(R.Qt,1)} t/h · ${fmt(R.L,2)} m · Ø${R.Dmm}`,
       material: `${fmt(R.mat.rho)} kg/m³ · fill ${fmt(R.fill*100)} % · λ ${R.mat.lam}`,
-      screw: `pitch ${R.Pmm} · shaft Ø${R.shaftMm} · ${R.hangers} hanger${R.hangers===1?'':'s'} · ${R.motorKw} kW`,
-      build: `trough ${i.tTr || R.row.tTr} mm · ${B.geom.nT} sections · ${(D_.seals[i.seal]||{}).label || ''}`,
+      screw: `${(D_.pitches[i.pitchType]||{}).label ? (D_.pitches[i.pitchType].label.split(' (')[0].toLowerCase()) : 'pitch ' + R.Pmm + ' mm'} · ${R.tFl} mm ${esc(R.fab.label.split(' (')[0].toLowerCase())} · ${esc(R.pipe.label)} · ${esc(i.mocScrew)}`,
+      shaft: `Ø${R.shaftMm} ${esc(R.sMat.label.split(' ')[0])} · ${R.hangers} hanger${R.hangers===1?'':'s'} · ${esc((D_.endBearings[i.endBearing]||{}).label || '')}`,
+      drive: `${R.motorKw} kW · ${esc(R.drive.label.split(' (')[0])} · SF ${R.power.sf}`,
+      trough: `${esc((D_.troughTypes[i.trough]||{}).label ? D_.troughTypes[i.trough].label.split(' (')[0].split(',')[0] : i.trough)} ${i.tTr || R.row.tTr} mm · ${B.geom.nT} sections · ${esc(i.mocTrough)}`,
       extras: nExtra ? `${nExtra} selected` : 'none selected',
       project: [i.client, i.project, i.tag].filter(Boolean).map(esc).join(' · ') || 'not filled in',
       rates: `${esc(cur())} · SS304 ×${S.rates.fSS304} · paint ${S.rates.paint}/m² · motor ${S.rates.motorA} + ${S.rates.motorB}/kW`
@@ -410,6 +426,7 @@
 
   /* ---------- events ---------- */
   function setInp(k, v){
+    if (k === 'mocAll'){ if (v !== 'mixed') S.inp.mocScrew = S.inp.mocTrough = S.inp.mocStruct = v; return; }
     S.inp[k] = v;
     if (k === 'matKey'){
       const m = D_.materials.find(x => x.key === v);
@@ -476,6 +493,9 @@
       : '<p class="hint">No saved projects in this browser yet. Use Save, or import a file.</p>';
   }
   $('#btnOpen').addEventListener('click', () => { listProjects(); $('#dlgOpen').showModal(); });
+  $('#btnGuide').addEventListener('click', () => $('#dlgGuide').showModal());
+  $('#btnGuideClose').addEventListener('click', () => $('#dlgGuide').close());
+  if (!store.get('sce_guide_seen', false)){ store.set('sce_guide_seen', true); setTimeout(() => $('#dlgGuide').showModal(), 400); }   // first visit
   $('#projList').addEventListener('click', e => {
     const lib = store.get(LS.lib, []);
     const b = e.target.closest('button'); if (!b) return;

@@ -15,13 +15,17 @@ To share it with your team, zip the whole `app` folder and send it. Each person 
 ### 1 Design
 Your inputs are on the left. Live results are on the right, and they update as you type.
 
-- **Duty** is always open. Pick the material, then enter capacity (t/h), length and incline. Screw diameter, trough type and materials are here too. For a quick estimate, this is all you need to fill in.
-- The other sections are folded. Click a heading to open one. When folded, each heading shows a one-line summary of its current values.
-  - *Material properties*: density, loading class, Fm, λ, lump size. These are filled in automatically when you pick a material.
-  - *Screw, shaft, hangers & drive*: everything here is on *Auto* by default.
-  - *Construction details*: thicknesses, spouts, legs, bearings, seals, paint.
-  - *Optional extras*: VFD, switches, gates, installation, and so on.
-  - *Project details*: client, tag, date. Used on the printout.
+The inputs are eight numbered sections in working order. Click **? Guide** at the top for a short in-app guide (it also opens the first time the app is used).
+
+- **1 · Duty** is always open: material, capacity (t/h), length, incline, screw diameter (*Auto*), material of construction and quantity. For a quick estimate this is all you need.
+- Sections 2–8 are folded and pre-filled. Click a heading to open one. When folded, each heading shows a one-line summary of its current settings.
+  - **2 · Material properties**: density, fill %, power factor λ, abrasiveness, temperature, lump size. Filled in automatically when you pick a material.
+  - **3 · Screw**: pitch, flight type and construction, thickness, paddles, hand, centre pipe, screw material.
+  - **4 · Shafts & bearings**: shaft size and material, end bearings, seals, hanger bearings, max one-piece length.
+  - **5 · Drive**: drive arrangement, motor service factor.
+  - **6 · Trough & construction**: trough type and material, thicknesses, section length, spouts, legs, paint.
+  - **7 · Optional extras**: VFD, switches, gates, installation, and so on.
+  - **8 · Project details**: client, project, tag, date. Used on the documents.
 - The right side shows diameter, speed, motor, shaft and pipe, hangers, weight, the **selling price**, a sketch and the design checks. Open *Calculation details* to see every intermediate value.
 
 The **status box** is green when the design passes every check. It turns orange when there are notes to read, and red when the design is not acceptable.
