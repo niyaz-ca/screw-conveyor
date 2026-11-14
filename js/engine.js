@@ -23,9 +23,11 @@
 (function(){
   const D_ = SC.DATA;
   const RHO_STEEL = 7850, G = 9.81, E_STEEL = 200e9;
+  const MIN_RPM = 10;          // practical minimum screw speed
 
   /* ---------- helpers ---------- */
   const num = (v, d) => { const x = parseFloat(v); return isFinite(x) ? x : d; };
+  const pos = (v, d) => { const x = parseFloat(v); return x > 0 ? x : d; };     // blank / 0 / negative → default
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   function interp(xs, ys, x){
     if (x <= xs[0]) return ys[0];
@@ -75,14 +77,27 @@
      DESIGN
      ================================================================= */
   SC.design = function(inp){
+    /* ---------- 0. input validation (shown first in the checks) ---------- */
+    const issues = [];
+    const rhoIn = num(inp.rho, NaN), Lin = num(inp.L, NaN), angIn = num(inp.angle, 0), fillIn = num(inp.fillPct, NaN);
+    if (!(rhoIn > 0)) issues.push(['fail', 'Enter the bulk density (kg/m³).']);
+    else if (rhoIn < 100 || rhoIn > 4000) issues.push(['warn', `Bulk density ${rhoIn} kg/m³ is unusual — check the units (typical 100–3000).`]);
+    if (!(Lin > 0)) issues.push(['fail', 'Enter the conveyor length (m).']);
+    else if (Lin < 1) issues.push(['warn', `Conveyor length ${Lin} m is very short — check the value.`]);
+    if (angIn < 0) issues.push(['warn', 'A downhill (negative) incline is calculated as horizontal.']);
+    if (!(num(inp.fm, NaN) > 0)) issues.push(['warn', 'Material factor Fm should be above 0 (CEMA range 0.4–4).']);
+    if (!(num(inp.lam, NaN) > 0)) issues.push(['warn', 'Power factor λ should be above 0 (J&H range 1–6.5).']);
+    if (fillIn > 95) issues.push(['fail', `Fill ${fillIn} % is not possible — 95 % is the maximum (flooded feeder screw).`]);
+    else if (fillIn > 45) issues.push(['warn', `Fill ${fillIn} % is feeder duty — conveyors normally run at 15–45 %.`]);
+
     const mat = {
-      rho: num(inp.rho, 800), fm: num(inp.fm, 1), lam: num(inp.lam, 2.5), abr: num(inp.abr, 0),
+      rho: rhoIn > 0 ? rhoIn : 1000, fm: Math.max(0, num(inp.fm, 1)), lam: Math.max(0, num(inp.lam, 2.5)), abr: num(inp.abr, 0),
       load: D_.loadClasses[inp.load] ? inp.load : '30A'
     };
-    const fill = num(inp.fillPct, NaN) > 0 ? num(inp.fillPct)/100 : D_.loadClasses[mat.load].fill;
+    const fill = fillIn > 0 ? Math.min(fillIn, 95)/100 : D_.loadClasses[mat.load].fill;
     const Qt = Math.max(0, num(inp.tph, 0));                  // t/h
-    const Qv = mat.rho > 0 ? Qt*1000/mat.rho : 0;             // m³/h
-    const L = Math.max(0.5, num(inp.L, 6));                   // overall length, m
+    const Qv = rhoIn > 0 ? Qt*1000/mat.rho : 0;               // m³/h
+    const L = Math.max(0.5, Lin > 0 ? Lin : 6);               // overall length, m
     const theta = clamp(num(inp.angle, 0), 0, 90);
     const H = L*Math.sin(theta*Math.PI/180), Lh = L*Math.cos(theta*Math.PI/180);
     const Lscrew = Math.max(0.3, L - 0.05);
@@ -98,11 +113,11 @@
     const hb = D_.hangerBearings[inp.hangerType] || D_.hangerBearings.bronze;
     const drive = D_.drives[inp.drive] || D_.drives.gm_direct;
     const margin = Math.max(0, num(inp.margin, 10));
-    const maxSection = Math.max(1, num(inp.maxSection, 6));
+    const maxSection = Math.max(1, pos(inp.maxSection, 6));
     const pipes = pipeList();
 
     const pitchFor = Dmm => inp.pitchType === 'custom'
-      ? Math.max(20, num(inp.pitch, Dmm))
+      ? pos(inp.pitch, Dmm)                                  // blank / 0 → pitch = diameter
       : Math.round(Dmm * pitchRatio / 5) * 5;
 
     // speed for a diameter / pipe — used both by auto-size and the final design
@@ -117,7 +132,9 @@
     /* ---------- 1. screw diameter ---------- */
     let Dmm, autoNote = '';
     if (inp.Dmode === 'manual'){
-      Dmm = clamp(num(inp.D, 300), 100, 1500);
+      const Din = num(inp.D, 300);
+      Dmm = clamp(Din, 100, 1500);
+      if (Din !== Dmm) issues.push(['warn', `Diameter ${Din} mm is outside this tool's 100–1500 mm range — calculated as Ø${Dmm}.`]);
     } else {
       // smallest size within 90 % of CEMA max speed (margin for surges); lump must pass
       const fits = k => s => {
@@ -130,7 +147,11 @@
     }
     const row = sizeRow(Dmm);
     const Dm = Dmm/1000;
-    const tFl = num(inp.tFl, row.tFl);
+    const tFl = pos(inp.tFl, row.tFl);                        // blank / 0 → standard for the size
+    if (inp.pitchType === 'custom'){
+      const pr = pitchFor(Dmm)/Dmm;
+      if (pr < 0.25 || pr > 2) issues.push(['fail', `Pitch ${Math.round(pitchFor(Dmm))} mm is ${pr.toFixed(2)} × the diameter — use 0.25–2 × D (full pitch = 1 × D).`]);
+    }
 
     /* ---------- 2. iterate pipe / shaft / hangers / power ---------- */
     let shaftMm = inp.shaftMode === 'auto' || !inp.shaftMode ? row.shaft : clamp(num(inp.shaftMode, row.shaft), 20, 250);
@@ -138,10 +159,12 @@
     const pipeAllowOf = p => D_.pipeTau*1e6 * p.J/(p.odm/2);
     const pipeAuto = !inp.pipeMode || inp.pipeMode === 'auto';
     let pipeTreq = 0;                                   // torque the auto pipe must carry (set by the loop)
+    // a chosen pipe this big leaves almost no flight (or is bigger than the screw) → use the standard pipe
+    const manualPipe = !pipeAuto && D_.pipes[inp.pipeMode];
+    const pipeTooBig = manualPipe && manualPipe.od >= 0.8*Dmm;
+    if (pipeTooBig) issues.push(['warn', `Selected pipe Ø${manualPipe.od} is too large for a Ø${Dmm} screw — the standard pipe is used instead.`]);
     function pickPipe(shaft){
-      if (!pipeAuto && D_.pipes[inp.pipeMode]){
-        const p = D_.pipes[inp.pipeMode]; return Object.assign({key:inp.pipeMode}, p, pipeGeom(p));
-      }
+      if (manualPipe && !pipeTooBig) return Object.assign({key:inp.pipeMode}, manualPipe, pipeGeom(manualPipe));
       const def = Object.assign({key:row.pipe}, D_.pipes[row.pipe], pipeGeom(D_.pipes[row.pipe]));
       if (fitsShaft(def, shaft) && pipeAllowOf(def) >= pipeTreq) return def;
       return pipes.find(p => p.od >= def.od && fitsShaft(p, shaft) && p.od <= 0.6*Dmm && pipeAllowOf(p) >= pipeTreq) || def;
@@ -170,7 +193,7 @@
     for (;;){
       pipe = pickPipe(shaftMm);
       // "avoid hangers" policy: upsize pipe until each section passes without extra hangers
-      if (inp.hangerPolicy === 'pipe' && (!inp.pipeMode || inp.pipeMode === 'auto')){
+      if (inp.hangerPolicy === 'pipe' && (pipeAuto || pipeTooBig)){
         const nMin = Math.ceil(Lscrew/maxSection - 1e-9);
         const P0 = pitchFor(Dmm)/1000;
         const ok = pipes.find(p => p.A >= pipe.A*0.999 && p.od <= 0.6*Dmm && fitsShaft(p, shaftMm)
@@ -178,13 +201,15 @@
         if (ok) pipe = ok; else pipeHint = 'No standard pipe avoids hanger bearings at this length — hangers added.';
       }
       sp = speedFor(Dmm, pipe.odm);
+      // a screw is not run slower than MIN_RPM: below that it turns at MIN_RPM, part-filled
+      sp.Nrun = Qv > 0 ? Math.max(sp.N, MIN_RPM) : 0;
       nSec = sectionsFor(pipe, sp.P);
       hangers = nSec - 1;
-      pw = power(sp.N, hangers);
-      const Tm = pw.motorKw > 0 && sp.N > 0 ? 9550*pw.motorKw/sp.N : 0;
+      pw = power(sp.Nrun, hangers);
+      const Tm = pw.motorKw > 0 && sp.Nrun > 0 ? 9550*pw.motorKw/sp.Nrun : 0;
       const reqShaft = D_.shafts.find(s => sAllow(s) >= Tm) || D_.shafts[D_.shafts.length-1];
       if ((inp.shaftMode === 'auto' || !inp.shaftMode) && reqShaft > shaftMm && iter < 6){ shaftMm = reqShaft; iter++; continue; }
-      if (pipeAuto && pipeAllowOf(pipe) < Tm && Tm > pipeTreq && iter < 6){ pipeTreq = Tm; iter++; continue; }
+      if ((pipeAuto || pipeTooBig) && pipeAllowOf(pipe) < Tm && Tm > pipeTreq && iter < 6){ pipeTreq = Tm; iter++; continue; }
       break;
     }
     function sAllow(d){ return sMat.tau*1e6 * Math.PI*(d/1000)**3/16; }   // N·m
@@ -211,7 +236,8 @@
     }
 
     /* ---------- 3. results ---------- */
-    const N = sp.N, P = sp.P;
+    const N = sp.Nrun, P = sp.P;
+    const fillRun = N > 0 && sp.N < N ? fill*sp.N/N : fill;      // actual fill when held at MIN_RPM
     const maxRpm = maxRpmFor(mat.load, Dmm);
     const fl = flightPerM(pipe, P);
     const span = Lscrew/nSec;
@@ -228,6 +254,7 @@
     /* ---------- 4. checks ---------- */
     const checks = [];
     const add = (lvl, msg) => checks.push({lvl, msg});
+    issues.forEach(([lvl, msg]) => add(lvl, msg));
     if (Qt <= 0) add('fail', 'Enter a capacity (t/h).');
     if (autoNote) add('fail', autoNote);
     if (theta > 45) add('fail', `Incline ${theta}° is beyond inclined-screw practice — use a vertical screw or bucket elevator.`);
@@ -235,7 +262,7 @@
     if (N > maxRpm) add('fail', `Speed ${N.toFixed(0)} rpm exceeds CEMA max ${maxRpm.toFixed(0)} rpm for ${mat.load} % loading — increase diameter.`);
     else if (N > 0.9*maxRpm) add('warn', `Speed is ${(N/maxRpm*100).toFixed(0)} % of CEMA max — little margin for capacity surges.`);
     else add('ok', `Speed ${N.toFixed(1)} rpm ≤ CEMA max ${maxRpm.toFixed(0)} rpm.`);
-    if (N > 0 && N < 10) add('warn', `Very low speed (${N.toFixed(1)} rpm) — screw is oversized; a smaller diameter may suffice.`);
+    if (Qv > 0 && sp.N < MIN_RPM) add('warn', `At full fill the screw would turn only ${sp.N.toFixed(1)} rpm — calculated at the ${MIN_RPM} rpm practical minimum with ${(fillRun*100).toFixed(0)} % fill. A smaller screw may suffice.`);
     if (lump > lumpAllow) add('fail', `Lump ${lump} mm exceeds the ${lumpAllow.toFixed(0)} mm allowed for this diameter / lump class.`);
     else if (lump > 0) add('ok', `Lump ${lump} mm ≤ ${lumpAllow.toFixed(0)} mm allowed.`);
     if (Tmotor > shaftAllow) add('fail', `Shaft Ø${shaftMm} overloaded: motor torque ${Tmotor.toFixed(0)} N·m > ${shaftAllow.toFixed(0)} N·m allowable.`);
@@ -256,7 +283,7 @@
     if (pw.motorKw / pw.designKw > 1.6 && pw.motorKw > 1) add('ok', `Motor ${pw.motorKw} kW has generous margin over ${pw.designKw.toFixed(2)} kW required.`);
 
     return {
-      Dmm, Dm, P, Pmm: Math.round(P*1000), row, pipe, shaftMm, tFl, L, Lscrew, Lh, H, theta, Qt, Qv, fill, mat, flt, fab, pad,
+      Dmm, Dm, P, Pmm: Math.round(P*1000), row, pipe, shaftMm, tFl, L, Lscrew, Lh, H, theta, Qt, Qv, fill, fillRun, Nfull: sp.N, mat, flt, fab, pad,
       N, maxRpm, speedPct: N/maxRpm*100, vRev: sp.vRev, kInc: sp.kInc, vAxial, tipSpeed,
       power: pw, motorKw: pw.motorKw, drive, gearRatio: N > 0 ? 1450/N : 0,
       Tabs, Tmotor, shaftAllow, pipeAllow, sMat, hb,
@@ -280,9 +307,9 @@
     const A = (Dmm + 25.4)/1000;                                   // trough inside width
     const B = interp(D_.troughB.dia, D_.troughB.B, inch)/1000;     // side height above CL
     const C = interp(D_.troughB.dia, D_.troughB.C, inch)/1000;     // top flange
-    const tTr = num(inp.tTr, row.tTr)/1000, tCv = num(inp.tCv, row.tCv)/1000, tEnd = num(inp.tEnd, row.tEnd)/1000;
+    const tTr = pos(inp.tTr, row.tTr)/1000, tCv = pos(inp.tCv, row.tCv)/1000, tEnd = pos(inp.tEnd, row.tEnd)/1000;
     const trough = inp.trough || 'U';
-    const nT = Math.max(1, Math.ceil(L / Math.max(0.5, num(inp.trSec, 3)) - 1e-9));   // trough sections
+    const nT = Math.max(1, Math.ceil(L / Math.max(0.5, pos(inp.trSec, 3)) - 1e-9));   // trough sections
     const ang = D_.angles.find(a => Dmm <= a.maxD);
     const leg = D_.legs.find(a => Dmm <= a.maxD);
     const kw = R.motorKw;

@@ -107,6 +107,20 @@ let xl = null;
 try { xl = SC.exportBoqXlsx({ R:au, B:aub, C:ac, inp:Object.assign({}, base, { project:'Test', tag:'SC-01', matName:'Cement', qty:1 }), rates:rt }); } catch(e){ console.error(e); }
 check('Excel export creates a file', 'Export', 1, xl && xl.blob.size > 5000 ? 1 : 0, 0);
 
+/* 10 — Bad inputs are reported, never silently accepted */
+const bi = p => SC.design(Object.assign({}, base, { tph:15, rho:1500, load:'30B', fm:1.4, lam:3, L:8, Dmode:'auto' }, p));
+const has = (R, lvl, re) => R.checks.some(c => c.lvl === lvl && re.test(c.msg)) ? 1 : 0;
+const big = bi({ Dmode:'manual', D:150, pipeMode:'p12_40' });
+check('Oversized manual pipe: numbers stay finite', 'Validation', 1, isFinite(big.N) && big.flight.massPitch > 0 ? 1 : 0, 0);
+check('Oversized manual pipe: warning shown', 'Validation', 1, has(big, 'warn', /too large/), 0);
+check('Blank length is a failure', 'Validation', 1, has(bi({ L:'' }), 'fail', /length/), 0);
+check('Zero density is a failure', 'Validation', 1, has(bi({ rho:0 }), 'fail', /density/), 0);
+check('Fill above 95 % is a failure', 'Validation', 1, has(bi({ fillPct:250 }), 'fail', /Fill/), 0);
+check('Zero flight thickness uses the standard', 'Validation', bi({}).tFl, bi({ tFl:0 }).tFl, 0);
+const tiny = bi({ tph:0.01 });
+check('Tiny capacity runs at 10 rpm minimum', 'Validation', 10, tiny.N, 0);
+check('Tiny capacity: no false torque overload', 'Validation', 1, tiny.Tmotor <= tiny.pipeAllow && tiny.Tmotor <= tiny.shaftAllow ? 1 : 0, 0);
+
 /* render */
 const tb2 = document.querySelector('#t tbody');
 rows.forEach(r => {

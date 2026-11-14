@@ -213,7 +213,7 @@
     return `<div class="tw"><table class="t"><thead><tr><th>Quantity</th><th class="n">Value</th><th>Basis</th></tr></thead><tbody>
       <tr class="grp"><td colspan="3">Capacity & speed</td></tr>
       ${row('Volume flow Qv', fmt(R.Qv, 2)+' m³/h', `${fmt(R.Qt,2)} t/h ÷ ${fmt(R.mat.rho)} kg/m³`)}
-      ${row('Fill', fmt(R.fill*100)+' %', `loading class ${R.mat.load}`)}
+      ${row('Fill', fmt(R.fillRun*100)+' %', R.fillRun < R.fill ? `design ${fmt(R.fill*100)} % (class ${R.mat.load}) — part-filled at ${fmt(R.N)} rpm minimum` : `loading class ${R.mat.load}`)}
       ${row('Incline capacity factor', fmt(R.kInc, 3), `${fmt(R.theta,1)}° (J&H correction)`)}
       ${row('Volume per revolution', fmt(R.vRev*1000, 2)+' litre', 'π/4·(D² − d²)·P·fill·k ÷ (CF2·CF3)')}
       ${row('Speed N', fmt(R.N, 2)+' rpm', `max ${fmt(R.maxRpm,1)} rpm (CEMA Table D)`)}
@@ -338,7 +338,7 @@
     const pitchPx = Math.max(9, R.P / R.L * lenPx);
     let s = '';
     s += `<rect class="tr" x="${x0}" y="${yT}" width="${lenPx}" height="${h}" rx="${inp.trough === 'tube' ? h/2 : 4}"/>`;
-    const fillH = h * Math.min(0.9, R.fill*1.25);
+    const fillH = h * Math.min(0.9, R.fillRun*1.25);
     s += `<rect class="mt" x="${x0+2}" y="${yB - fillH}" width="${lenPx-4}" height="${fillH-2}"/>`;
     s += `<line class="ln" x1="${x0-26}" y1="${yC}" x2="${x0+lenPx+26}" y2="${yC}" stroke-width="5"/>`;
     let fp = '';
@@ -373,10 +373,10 @@
       const top = cy - r*1.25;
       s += `<path class="tr" d="M${cx-r-6} ${top} V${cy} A${r+6} ${r+6} 0 0 0 ${cx+r+6} ${cy} V${top}"/><path class="ln" d="M${cx-r-18} ${top} H${cx-r-6} M${cx+r+6} ${top} H${cx+r+18}" stroke-width="2"/>`;
     }
-    const fy = cy + r - 2*r*R.fill;
+    const fy = cy + r - 2*r*R.fillRun;
     s += `<clipPath id="cs"><circle cx="${cx}" cy="${cy}" r="${r+5}"/></clipPath><rect class="mt" x="${cx-r-6}" y="${fy}" width="${2*r+12}" height="${cy + r + 6 - fy}" clip-path="url(#cs)"/>`;
     s += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke-dasharray="4 3" class="ln"/><circle class="tr" cx="${cx}" cy="${cy}" r="${rp}"/>`;
-    s += `<text x="${cx}" y="${cy+r+26}" text-anchor="middle">${fmt(R.fill*100)} % fill · ${inp.trough === 'tube' ? 'tubular' : inp.trough === 'flared' ? 'flared' : 'U-trough'}</text>`;
+    s += `<text x="${cx}" y="${cy+r+26}" text-anchor="middle">${fmt(R.fillRun*100)} % fill · ${inp.trough === 'tube' ? 'tubular' : inp.trough === 'flared' ? 'flared' : 'U-trough'}</text>`;
     return `<svg viewBox="0 0 ${W} 270" role="img" aria-label="General arrangement sketch">${s}</svg>`;
   }
 
