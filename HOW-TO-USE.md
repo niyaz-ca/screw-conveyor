@@ -61,13 +61,13 @@ Which sections you leave open or folded is remembered.
 
 | Item | Method | Source |
 |---|---|---|
-| Capacity and speed | Volume per revolution = π/4·(D² − d²)·pitch·fill. Max speed by loading class. Capacity factors for cut flights, ribbon flights and paddles | CEMA Table C, D (Conveyor Eng. catalog p.16–17) |
+| Capacity and speed | Volume per revolution = π/4·(D² − d²)·pitch·fill, same as J&H. Capacity factors for cut flights, ribbon flights and paddles | J&H; CEMA Table C |
 | Incline | Capacity reduced with angle, same curve as the J&H calculator | J&H |
-| Power (main) | HP = (HPf + HPm)·Fo / e, plus lift | CEMA p.19–22, Tables H, J, K, L, M |
-| Power (cross-check) | P = Q·(λ·L + H)/367 + D·L/20 | DIN 15262, which is the J&H method |
-| Motor | Next IEC size above the higher of the two, plus your margin | — |
+| Speed limit | Recommended maximum rpm by material class and diameter. Product speed must also stay below 0.6 m/s | CEMA Table D; J&H |
+| Power | Absorbed power P = Q·L·(λ + H)/367 — exactly the J&H calculator | J&H (DIN 15262) |
+| Motor | Absorbed ÷ drive efficiency × service factor (1.25 default), rounded up to the next IEC size | — |
 | Shaft and pipe | Full motor torque at screw speed against allowable shear (shaft ≈ 28 MPa, alloy ≈ 39 MPa, pipe ≈ 45 MPa) | Back-calculated from CEMA Table Q |
-| Hangers | Screw split into sections no longer than the max one-piece length. Hangers are added until the sag (5wL⁴/384EI) is within limit: 1 % of D (J&H) or 3.8 mm (CEMA) | J&H / CEMA Table R |
+| Hangers | Screw split into sections no longer than the max one-piece length. Hangers are added until the sag (5wL⁴/384EI) is within 1 % of the diameter | J&H |
 | Lumps | Radial clearance ÷ class ratio | CEMA Table E |
 | Flight weight | Exact helicoid area × thickness × 1.10 forming allowance | Checked against catalog p.34 |
 | Trough weight | Developed width = πA/2 + 2B + 2C, using CEMA trough dimensions | Checked against catalog p.47 |
@@ -76,11 +76,14 @@ The **Calculation details** box on the Design tab shows every intermediate value
 
 ### Comparing with J&H
 
-Speed, volume capacity and power match J&H exactly when the inputs are the same (see `tests.html`). Three differences are intentional:
+Enter the same diameter, pitch and pipe as in J&H and you get **the same speed, product speed and absorbed power** (10 cases from the J&H website are built into `tests.html`). The app then adds what J&H leaves to you:
 
-1. **Motor size is the larger of CEMA and J&H**. CEMA adds an overload factor for small drives, so it is usually the larger.
-2. **Inclined screws.** The J&H web tool multiplies the lift by the length, L·(λ + H). That looks like an error in their script. This app uses the DIN form, λ·L + H. *Calculation details* shows "J&H calculator would show …" so you can still compare.
-3. **Deflection is about 10 % lower than J&H.** J&H overestimates the flight weight. This app uses the exact flight area, which matches the catalog screw weights.
+- **Motor size** — absorbed power × service factor, rounded up to a standard motor.
+- **Auto-selection of the diameter** — the smallest standard screw within the recommended speed for the material. In the 10 test cases it picked the same size as the J&H user in 6 and one size away in the other 4.
+- **Hanger bearings** — added automatically where the screw would sag more than 1 % of its diameter (J&H only turns the field red).
+- **Weights and prices** — J&H has none. The app's screw weight is checked against catalog weights (within 3 %); J&H's own weight figure is 3–9 % higher because it approximates the flight.
+
+A CEMA power figure is shown as a single reference line in *Calculation details*. It does not affect the design.
 
 ## Checking it still works
 

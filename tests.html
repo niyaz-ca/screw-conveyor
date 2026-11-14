@@ -34,7 +34,7 @@ function check(name, ref, exp, got, tolPct){
 }
 const base = { matKey:'custom', load:'30A', abr:0, lump:0, lumpClass:1, temp:25, Dmode:'manual', pitchType:'full', flight:'std', paddles:0,
   flightFab:'sectional', pipeMode:'auto', shaftMode:'auto', shaftMat:'C45', hangerType:'bronze', hangerPolicy:'hangers', maxSection:6,
-  deflRule:'jh', drive:'gm_direct', margin:0, trough:'U', mocScrew:'MS', mocTrough:'MS', mocStruct:'MS', inlets:1, outlets:1, trSec:3, legH:0,
+  drive:'gm_direct', serviceFactor:1, trough:'U', mocScrew:'MS', mocTrough:'MS', mocStruct:'MS', inlets:1, outlets:1, trSec:3, legH:0,
   endBearing:'flange', seal:'gland', qty:1 };
 
 /* 1 — J&H calculator default case (read from jh.nl on 17-Oct-2026):
@@ -45,7 +45,7 @@ check('Volume capacity, m³/h', 'J&H', 28.57, jh.Qv, 0.5);
 check('Screw speed, rpm', 'J&H', 109.23, jh.N, 0.5);
 check('Product speed, m/s', 'J&H', 0.55, jh.vAxial, 1.5);
 check('Power, kW (J&H formula)', 'J&H', 0.68, jh.power.jhKw, 1.5);
-check('Power at shaft, kW (DIN, excl. no-load)', 'J&H', 0.68, jh.power.dinShaftKw - 0.3*5/20, 1.5);
+check('Motor = next size above absorbed ÷ eff × SF', 'Rule', SC.util.nextMotor(jh.power.absorbedKw/0.94*1), jh.motorKw, 0.01);
 /* J&H uses a heavier flight-weight approximation (blade length at the pipe), so our
    deflection is expected to be lower — 15 % tolerance. */
 check('Centre-pipe deflection, mm', 'J&H (approx.)', 1.16, jh.defl, 15);

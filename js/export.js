@@ -141,8 +141,8 @@
     const sec = t => { ds.add([]); ds.add([T(t, 7), T('', 7), T('', 7)]); };
     const kv = (a, b, u) => ds.add([T(a, 3), typeof b === 'number' ? N(r2(b), 4) : T(b, 3), T(u || '', 3)]);
     sec('Duty');
-    kv('Material', i.matName); kv('Bulk density', R.mat.rho, 'kg/m³'); kv('Loading class / fill', `${R.mat.load} / ${Math.round(R.fill*100)} %`);
-    kv('Material factor Fm / power factor λ', `${R.mat.fm} / ${R.mat.lam}`); kv('Capacity', R.Qt, 't/h'); kv('Volume flow', R.Qv, 'm³/h');
+    kv('Material', i.matName); kv('Bulk density', R.mat.rho, 'kg/m³'); kv('Trough fill', Math.round(R.fill*100), '%');
+    kv('Power factor λ', R.mat.lam); kv('Capacity', R.Qt, 't/h'); kv('Volume flow', R.Qv, 'm³/h');
     kv('Length (overall)', R.L, 'm'); kv('Incline', R.theta, '°'); kv('Lift height', R.H, 'm');
     sec('Screw');
     kv('Diameter', R.Dmm, 'mm'); kv('Pitch', R.Pmm, 'mm'); kv('Flight', `${R.flt.label}, ${R.fab.label.split(' (')[0]}`); kv('Flight thickness', R.tFl, 'mm');
@@ -150,8 +150,8 @@
     kv('Screw sections / hangers', `${R.nSec} / ${R.hangers}`); kv('Section span', R.span, 'm');
     kv('Deflection / limit', `${R.defl.toFixed(1)} / ${R.deflLimitMm.toFixed(1)}`, 'mm');
     sec('Speed & power');
-    kv('Speed', R.N, 'rpm'); kv('CEMA maximum speed', R.maxRpm, 'rpm'); kv('Power — CEMA', R.power.cemaKw, 'kW');
-    kv('Power — DIN 15262 / J&H', R.power.dinKw, 'kW'); kv('Required (incl. margin)', R.power.designKw, 'kW'); kv('Motor', R.motorKw, 'kW');
+    kv('Speed', R.N, 'rpm'); kv('Product speed (limit 0.6)', R.vAxial, 'm/s');
+    kv('Absorbed power (J&H / DIN 15262)', R.power.absorbedKw, 'kW'); kv('Service factor', R.power.sf); kv('Required motor power', R.power.requiredKw, 'kW'); kv('Motor', R.motorKw, 'kW');
     kv('Drive', R.drive.label); kv('Gear ratio from 1450 rpm', R.gearRatio);
     kv('Torque at motor rating', R.Tmotor, 'N·m'); kv('Shaft allowable torque', R.shaftAllow, 'N·m');
     sec('Construction');

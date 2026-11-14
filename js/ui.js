@@ -17,8 +17,8 @@
     lump:0, lumpClass:1, temp:40,
     tph:15, L:8, angle:0,
     Dsel:'auto', Dcustom:350, pitchType:'full', pitch:'', flight:'std', paddles:0, flightFab:'sectional', tFl:'', hand:'RH',
-    pipeMode:'auto', shaftMode:'auto', shaftMat:'C45', hangerPolicy:'hangers', hangerType:'bronze', maxSection:6, deflRule:'jh',
-    drive:'gm_direct', margin:10,
+    pipeMode:'auto', shaftMode:'auto', shaftMat:'C45', hangerPolicy:'hangers', hangerType:'bronze', maxSection:6,
+    drive:'gm_direct', serviceFactor:1.25,
     trough:'U', mocScrew:'MS', mocTrough:'MS', mocStruct:'MS', tTr:'', tCv:'', tEnd:'', trSec:3, covers:true,
     inlets:1, outlets:1, legH:0, endBearing:'flange', seal:'gland', paintInside:true, paintSpec:'',
     extras:{}, priceOverrides:{}
@@ -117,10 +117,8 @@
       ${sec('material', 'Material properties', `<div class="grid">
         ${field('matName','Material name (for documents)',{type:'text'})}
         ${field('rho','Bulk density (as conveyed)',{unit:'kg/m³', help:'Use the loose / aerated density for powders such as cement.'})}
-        ${field('load','Trough loading class',{type:'sel', options:mapOpts(D_.loadClasses), help:'CEMA Table D. Sets fill % and the maximum allowed speed.'})}
-        ${field('fillPct','Fill override',{unit:'%', ph:'', help:'Leave blank to use the loading class fill. J&H uses 30–50 %.'})}
-        ${field('fm','CEMA material factor Fm',{help:'CEMA Table B material factor — drives material HP.'})}
-        ${field('lam','J&H / DIN power factor λ',{help:'Power factor used by the J&H calculator (DIN 15262).'})}
+        ${field('fillPct','Trough fill',{unit:'%', ph:'', help:'Blank = typical for this material. J&H: 30 % poor-flowing, 45 % free-flowing, up to 80 % extraction screws.'})}
+        ${field('lam','Power factor λ',{help:'Same as the J&H calculator (DIN 15262). Typical 2–4; sticky or abrasive up to 6.5.'})}
         ${field('abr','Abrasiveness',{type:'sel', options:[['0','Non-abrasive'],['1','Mildly abrasive'],['2','Abrasive']]})}
         ${field('lump','Max lump size',{unit:'mm', help:'Largest particle dimension. 0 for powders.'})}
         ${field('lumpClass','Lump class',{type:'sel', options:mapOpts(D_.lumpClasses)})}
@@ -142,9 +140,8 @@
         ${field('hangerPolicy','Long screws',{type:'sel', options:[['hangers','Add hanger bearings as needed'],['pipe','Prefer heavier pipe (fewer hangers)']]})}
         ${field('hangerType','Hanger bearing type',{type:'sel', options:mapOpts(D_.hangerBearings)})}
         ${field('maxSection','Max one-piece screw length',{unit:'m', help:'Longest screw section you can fabricate / transport. 6 m suits standard pipe lengths.'})}
-        ${field('deflRule','Deflection limit',{type:'sel', options:[['jh','J&H rule — 1 % of diameter'],['cema','CEMA Table R — 3.8 mm (CS) / 3.2 mm (SS)']]})}
         ${field('drive','Drive arrangement',{type:'sel', options:mapOpts(D_.drives, v => `${v.label} (η ${v.eff})`)})}
-        ${field('margin','Extra margin on motor',{unit:'%', help:'Added on top of the higher of CEMA and DIN power before choosing the motor size.'})}
+        ${field('serviceFactor','Motor service factor',{help:'Motor = absorbed power ÷ drive efficiency × this factor, rounded up to the next standard size. 1.25 is usual; 1.5 for frequent starts or sticky material.'})}
       </div>`)}
       ${sec('build', 'Construction details', `<div class="grid">
         ${field('mocStruct','Supports & drive base material',{type:'sel', options:mapOpts(D_.mocs)})}
@@ -195,8 +192,8 @@
       ${statusBox(R)}
       <div class="metrics" style="margin:12px 0">
         ${m('Screw diameter', R.Dmm, 'mm', `${(R.Dmm/25.4).toFixed(1)}" · pitch ${R.Pmm} mm`)}
-        ${m('Speed', fmt(R.N, 1), 'rpm', `${fmt(R.speedPct)} % of CEMA max ${fmt(R.maxRpm)}`, R.speedPct > 100 ? 'bad' : (R.speedPct > 90 ? 'warn' : ''))}
-        ${m('Motor', R.motorKw, 'kW', `need ${fmt(p.designKw, 2)} kW · ${p.governs}`)}
+        ${m('Speed', fmt(R.N, 1), 'rpm', `${fmt(R.speedPct)} % of recommended ${fmt(R.maxRpm)} rpm · ${fmt(R.vAxial, 2)} m/s`, R.speedPct > 100 ? 'bad' : (R.speedPct > 90 ? 'warn' : ''))}
+        ${m('Motor', R.motorKw, 'kW', `absorbed ${fmt(p.absorbedKw, 2)} kW × SF ${p.sf}`)}
         ${m('Shaft / pipe', `Ø${R.shaftMm}`, `/ Ø${R.pipe.od}`, `torque ${fmt(R.Tmotor/R.shaftAllow*100)} % of rating`, R.Tmotor > R.shaftAllow ? 'bad' : '')}
         ${m('Hangers', R.hangers, 'nos', `sag ${fmt(R.defl, 1)} / ${fmt(R.deflLimitMm, 1)} mm`, R.defl > R.deflLimitMm ? 'bad' : '')}
         ${m('Weight (net)', fmt(B.totals.net), 'kg', `screw ${fmt(R.screwKg)} kg`)}
@@ -213,30 +210,24 @@
     return `<div class="tw"><table class="t"><thead><tr><th>Quantity</th><th class="n">Value</th><th>Basis</th></tr></thead><tbody>
       <tr class="grp"><td colspan="3">Capacity & speed</td></tr>
       ${row('Volume flow Qv', fmt(R.Qv, 2)+' m³/h', `${fmt(R.Qt,2)} t/h ÷ ${fmt(R.mat.rho)} kg/m³`)}
-      ${row('Fill', fmt(R.fillRun*100)+' %', R.fillRun < R.fill ? `design ${fmt(R.fill*100)} % (class ${R.mat.load}) — part-filled at ${fmt(R.N)} rpm minimum` : `loading class ${R.mat.load}`)}
-      ${row('Incline capacity factor', fmt(R.kInc, 3), `${fmt(R.theta,1)}° (J&H correction)`)}
-      ${row('Volume per revolution', fmt(R.vRev*1000, 2)+' litre', 'π/4·(D² − d²)·P·fill·k ÷ (CF2·CF3)')}
-      ${row('Speed N', fmt(R.N, 2)+' rpm', `max ${fmt(R.maxRpm,1)} rpm (CEMA Table D)`)}
-      ${row('Axial product speed', fmt(R.vAxial, 2)+' m/s', 'J&H flags > 0.6 m/s')}
+      ${row('Fill', fmt(R.fillRun*100)+' %', R.fillRun < R.fill ? `design ${fmt(R.fill*100)} % — part-filled at the ${fmt(R.N)} rpm minimum` : 'of trough cross-section')}
+      ${row('Incline capacity factor', fmt(R.kInc, 3), `${fmt(R.theta,1)}° (same as J&H)`)}
+      ${row('Volume per revolution', fmt(R.vRev*1000, 2)+' litre', 'π/4·(D² − d²) × pitch × fill × incline factor')}
+      ${row('Speed N', fmt(R.N, 2)+' rpm', 'volume flow ÷ volume per revolution')}
+      ${row('Recommended maximum speed', fmt(R.maxRpm, 0)+' rpm', 'speed table by material class and diameter (CEMA) — the sizing rule')}
+      ${row('Product speed', fmt(R.vAxial, 2)+' m/s', `pitch × N ÷ 60 — must stay below ${R.vMax} m/s`)}
       ${row('Gear ratio from 1450 rpm', fmt(R.gearRatio, 1), '4-pole motor, 50 Hz')}
-      <tr class="grp"><td colspan="3">Power — CEMA (primary)</td></tr>
-      ${row('Fd / Fb / Ff / Fp', `${fmt(p.Fd,1)} / ${p.Fb} / ${R.flt.ff[i.load==='15'?0:i.load==='45'?2:1]} / ${D_.paddles.fp[R.pad]}`, 'Tables L, M, J, K')}
-      ${row('Friction HPf', fmt(p.HPf, 3)+' hp', 'L·N·Fd·Fb / 10⁶')}
-      ${row('Material HPm', fmt(p.HPm, 3)+' hp', 'C·L·W·Fm·Ff·Fp / 10⁶')}
-      ${row('Overload factor Fo', fmt(p.Fo, 2), 'Table H')}
-      ${row('Lift HP', fmt(p.HPlift, 3)+' hp', `H = ${fmt(R.H,2)} m`)}
-      ${row('Drive efficiency e', R.drive.eff, R.drive.label)}
-      ${row('CEMA motor power', fmt(p.cemaKw, 2)+' kW', '((HPf+HPm)·Fo + lift) / e')}
-      <tr class="grp"><td colspan="3">Power — DIN 15262 / J&H (check)</td></tr>
-      ${row('Power at shaft', fmt(p.dinShaftKw, 2)+' kW', `Q(λ·Lh + H)/367 + D·L/20, λ = ${R.mat.lam}`)}
-      ${row('At motor', fmt(p.dinKw, 2)+' kW', '÷ e')}
-      ${row('J&H calculator would show', fmt(p.jhKw, 2)+' kW', 'J&H tool formula Q·L·(λ+H)/367 — for comparison')}
-      <tr class="grp"><td colspan="3">Motor & torque</td></tr>
-      ${row('Required power', fmt(p.designKw, 2)+' kW', `max(CEMA, DIN) × (1 + ${fmt(+i.margin||0)} %)`)}
-      ${row('Selected motor', R.motorKw+' kW', 'next IEC size')}
-      ${row('Running torque at screw', fmt(R.Tabs)+' N·m', 'absorbed power')}
-      ${row('Torque at full motor rating', fmt(R.Tmotor)+' N·m', '9550 · kW / N (CEMA practice)')}
-      ${row('Shaft allowable', fmt(R.shaftAllow)+' N·m', `Ø${R.shaftMm}, τ = ${R.sMat.tau} MPa (CEMA Table Q basis)`)}
+      <tr class="grp"><td colspan="3">Power & motor (J&H method, DIN 15262)</td></tr>
+      ${row('Absorbed power', fmt(p.absorbedKw, 2)+' kW', `Q × L × (λ + H) ÷ 367 — Q ${fmt(R.Qt,1)} t/h, L ${fmt(R.L,2)} m, λ ${R.mat.lam}, H ${fmt(R.H,2)} m`)}
+      ${row('Drive efficiency', R.drive.eff, R.drive.label)}
+      ${row('Service factor', p.sf, 'margin for starting and surges')}
+      ${row('Required motor power', fmt(p.requiredKw, 2)+' kW', 'absorbed ÷ efficiency × service factor')}
+      ${row('Selected motor', R.motorKw+' kW', 'next standard IEC size')}
+      ${row('CEMA cross-check', fmt(p.cemaKw, 2)+' kW', 'CEMA 350 motor power for the same duty — reference only')}
+      <tr class="grp"><td colspan="3">Torque</td></tr>
+      ${row('Running torque at screw', fmt(R.Tabs)+' N·m', '9550 × absorbed kW ÷ N')}
+      ${row('Torque at full motor rating', fmt(R.Tmotor)+' N·m', '9550 × motor kW ÷ N — used for the shaft and pipe checks')}
+      ${row('Shaft allowable', fmt(R.shaftAllow)+' N·m', `Ø${R.shaftMm}, τ = ${R.sMat.tau} MPa`)}
       ${row('Pipe allowable', fmt(R.pipeAllow)+' N·m', `${R.pipe.label}, τ = ${D_.pipeTau} MPa`)}
       <tr class="grp"><td colspan="3">Deflection & lumps</td></tr>
       ${row('Flight weight', fmt(R.flight.kgm, 2)+' kg/m', `${fmt(R.flight.area,4)} m² per pitch × ${R.tFl} mm`)}
@@ -407,7 +398,7 @@
     const i = S.inp, nExtra = D_.extras.filter(x => (i.extras[x.key] || {}).on).length;
     const sums = {
       duty: `${esc(i.matName)} · ${fmt(R.Qt,1)} t/h · ${fmt(R.L,2)} m`,
-      material: `${fmt(R.mat.rho)} kg/m³ · loading ${R.mat.load} · Fm ${R.mat.fm} · λ ${R.mat.lam}`,
+      material: `${fmt(R.mat.rho)} kg/m³ · fill ${fmt(R.fill*100)} % · λ ${R.mat.lam}`,
       screw: `pitch ${R.Pmm} · shaft Ø${R.shaftMm} · ${R.hangers} hanger${R.hangers===1?'':'s'} · ${R.motorKw} kW`,
       build: `trough ${i.tTr || R.row.tTr} mm · ${B.geom.nT} sections · ${(D_.seals[i.seal]||{}).label || ''}`,
       extras: nExtra ? `${nExtra} selected` : 'none selected',
@@ -537,9 +528,9 @@
       <h2>Design basis & results</h2>
       <div class="two">
         ${kv([['Material', esc(i.matName)], ['Bulk density', fmt(R.mat.rho)+' kg/m³'], ['Capacity', fmt(R.Qt,1)+' t/h ('+fmt(R.Qv,1)+' m³/h)'], ['Length / incline', fmt(R.L,2)+' m @ '+fmt(R.theta,1)+'°'],
-              ['Loading class / fill', R.mat.load+' / '+fmt(R.fill*100)+' %'], ['Fm / λ', R.mat.fm+' / '+R.mat.lam], ['Max lump', R.lump ? R.lump+' mm (allow '+fmt(R.lumpAllow)+')' : '—'], ['Quantity', C.qty+' nos']])}
-        ${kv([['Screw', 'Ø'+R.Dmm+' × '+R.Pmm+' pitch, '+R.tFl+' mm '+esc(R.fab.label.split(' (')[0].toLowerCase())+' flights'], ['Speed', fmt(R.N,1)+' rpm ('+fmt(R.speedPct)+' % of max)'],
-              ['Power CEMA / DIN', fmt(p.cemaKw,2)+' / '+fmt(p.dinKw,2)+' kW'], ['Motor', R.motorKw+' kW, '+esc(R.drive.label)], ['Shaft', 'Ø'+R.shaftMm+' '+esc(R.sMat.label)+' — '+fmt(R.Tmotor/R.shaftAllow*100)+' % torque'],
+              ['Trough fill', fmt(R.fill*100)+' %'], ['Power factor λ', R.mat.lam], ['Max lump', R.lump ? R.lump+' mm (allow '+fmt(R.lumpAllow)+')' : '—'], ['Quantity', C.qty+' nos']])}
+        ${kv([['Screw', 'Ø'+R.Dmm+' × '+R.Pmm+' pitch, '+R.tFl+' mm '+esc(R.fab.label.split(' (')[0].toLowerCase())+' flights'], ['Speed', fmt(R.N,1)+' rpm ('+fmt(R.vAxial,2)+' m/s product speed)'],
+              ['Absorbed power', fmt(p.absorbedKw,2)+' kW (J&H / DIN 15262)'], ['Motor', R.motorKw+' kW, SF '+p.sf+', '+esc(R.drive.label)], ['Shaft', 'Ø'+R.shaftMm+' '+esc(R.sMat.label)+' — '+fmt(R.Tmotor/R.shaftAllow*100)+' % torque'],
               ['Centre pipe', esc(R.pipe.label)+' (Ø'+R.pipe.od+' × '+R.pipe.t+')'], ['Hangers / sections', R.hangers+' / '+R.nSec+' × '+fmt(R.span,2)+' m'], ['Deflection', fmt(R.defl,1)+' mm (limit '+fmt(R.deflLimitMm,1)+')']])}
       </div>
       ${R.checks.filter(c => c.lvl !== 'ok').length ? `<p>${R.checks.filter(c => c.lvl !== 'ok').map(c => `<span class="${c.lvl === 'fail' ? 'bad' : 'warn'}">● ${esc(c.msg)}</span>`).join('<br>')}</p>` : ''}
@@ -553,7 +544,7 @@
       <table style="width:55%">${[['Fabricated items', C.fab], ['Bought-out items', C.bo], ['Services', C.sv], ['Direct cost', C.direct], ['Overhead '+S.rates.overhead+' %', C.overhead],
         ['Contingency '+S.rates.contingency+' %', C.contingency], ['Profit '+S.rates.profit+' %', C.profit], ['Selling price per unit', C.sellUnit]].concat(C.qty > 1 ? [['Total × '+C.qty, C.sellTotal]] : [])
         .map(([a, b]) => `<tr><th>${a}</th><td class="n">${fmt(b)}</td></tr>`).join('')}</table>` : ''}
-      <p class="muted" style="margin-top:12px">Preliminary estimate for budgeting only (±20–25 %). Design by CEMA 350 method with DIN 15262 / J&H power check. Confirm with detailed design and vendor quotations before order.</p>`;
+      <p class="muted" style="margin-top:12px">Preliminary estimate for budgeting only (±20–25 %). Design by the J&H method (DIN 15262) with CEMA component checks. Confirm with detailed design and vendor quotations before order.</p>`;
   }
 
   /* ---------- start ---------- */

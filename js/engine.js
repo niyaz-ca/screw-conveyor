@@ -24,6 +24,7 @@
   const D_ = SC.DATA;
   const RHO_STEEL = 7850, G = 9.81, E_STEEL = 200e9;
   const MIN_RPM = 10;          // practical minimum screw speed
+  const V_MAX = 0.6;           // m/s — maximum product speed (J&H rule)
 
   /* ---------- helpers ---------- */
   const num = (v, d) => { const x = parseFloat(v); return isFinite(x) ? x : d; };
@@ -112,7 +113,7 @@
     const sMat = D_.shaftMats[inp.shaftMat] || D_.shaftMats.C45;
     const hb = D_.hangerBearings[inp.hangerType] || D_.hangerBearings.bronze;
     const drive = D_.drives[inp.drive] || D_.drives.gm_direct;
-    const margin = Math.max(0, num(inp.margin, 10));
+    const sf = Math.max(1, pos(inp.serviceFactor, 1.25));     // motor service factor on absorbed power
     const maxSection = Math.max(1, pos(inp.maxSection, 6));
     const pipes = pipeList();
 
@@ -125,7 +126,8 @@
       const P = pitchFor(Dmm)/1000, Dm = Dmm/1000;
       const kInc = inclineFactor(theta, P/Dm, inp.trough);
       const vRev = Math.PI/4*(Dm*Dm - pipeOdM*pipeOdM) * P * fill * kInc / (flt.cf2[li] * D_.paddles.cf3[pad]);
-      return { N: vRev > 0 ? Qv/(vRev*60) : Infinity, vRev, kInc, P };
+      const N = vRev > 0 ? Qv/(vRev*60) : Infinity;
+      return { N, vRev, kInc, P, vAxial: N*P/60 };          // vAxial = product speed, m/s (J&H limit 0.6)
     }
     const lumpAllowFor = (Dmm, pipeOdM) => ((Dmm + 25.4)/1000 - pipeOdM)/2*1000/lumpRatio;   // mm
 
@@ -136,10 +138,10 @@
       Dmm = clamp(Din, 100, 1500);
       if (Din !== Dmm) issues.push(['warn', `Diameter ${Din} mm is outside this tool's 100–1500 mm range — calculated as Ø${Dmm}.`]);
     } else {
-      // smallest size within 90 % of CEMA max speed (margin for surges); lump must pass
+      // smallest size within the recommended speed for the material (first with 10 % margin); lump must pass
       const fits = k => s => {
-        const od = D_.pipes[s.pipe].od/1000;
-        return speedFor(s.D, od).N <= k*maxRpmFor(mat.load, s.D) && lump <= lumpAllowFor(s.D, od);
+        const od = D_.pipes[s.pipe].od/1000, sp = speedFor(s.D, od);
+        return sp.N <= k*maxRpmFor(mat.load, s.D) && sp.vAxial <= V_MAX && lump <= lumpAllowFor(s.D, od);
       };
       const cand = D_.sizes.find(fits(0.9)) || D_.sizes.find(fits(1.0));
       if (cand) Dmm = cand.D;
@@ -175,9 +177,7 @@
       const massPitch = area * tFl/1000 * mocS.rho * fab.wt * flt.wt;
       return { area, massPitch, kgm: massPitch / P };
     }
-    const deflLimitMm = inp.deflRule === 'cema'
-      ? (mocS.paint ? 3.8 : 3.2)                       // CEMA Table R (+20 % for carbon steel)
-      : 0.01 * Dmm;                                   // J&H: 1 % of screw diameter
+    const deflLimitMm = 0.01 * Dmm;                   // J&H rule: sag ≤ 1 % of screw diameter
     function deflection(pipe, P, span){
       const fl = flightPerM(pipe, P);
       const w = (pipe.A*mocS.rho + fl.kgm) * G * Math.cos(theta*Math.PI/180);    // N/m
@@ -214,8 +214,15 @@
     }
     function sAllow(d){ return sMat.tau*1e6 * Math.PI*(d/1000)**3/16; }   // N·m
 
-    /* ---------- power ---------- */
+    /* ---------- power: J&H method (DIN 15262) ----------
+       absorbed  = Q·L·(λ + H)/367 + no-load, exactly as the J&H calculator
+       required  = absorbed ÷ drive efficiency × service factor
+       motor     = next IEC size.  CEMA 350 is computed only as a cross-check line. */
     function power(N, nHang){
+      const absorbedKw = Qt*L*(mat.lam + H)/367 + L*Dm*0.05/1000;
+      const requiredKw = absorbedKw/drive.eff*sf;
+      const motorKw = nextMotor(requiredKw);
+      // CEMA cross-check
       const Lft = L*3.28084, Cft = Qv*35.3147, Wlb = mat.rho*0.062428;
       const Fd = interp(D_.Fd.dia, D_.Fd.val, Dmm/25.4);
       const Fb = nHang > 0 ? hb.fb : 1.0;
@@ -224,15 +231,8 @@
       const sum = HPf + HPm;
       const Fo = sum >= 5.2 ? 1 : clamp(-0.6115*Math.log(Math.max(sum, 1e-6)) + 2.024, 1, 3);
       const HPlift = Qt*1000*2.20462 * H*3.28084 / 1980000;
-      const HPtot = (sum*Fo + HPlift)/drive.eff;
-      const cemaKw = HPtot*0.7457;
-      const dinShaftKw = Qt*(mat.lam*Lh + H)/367 + Dm*L/20;
-      const dinKw = dinShaftKw/drive.eff;
-      const jhKw = Qt*L*(mat.lam + H)/367 + L*Dm*0.05/1000;          // as the J&H web tool computes it
-      const designKw = Math.max(cemaKw, dinKw) * (1 + margin/100);
-      const motorKw = nextMotor(designKw);
-      return { Fd, Fb, HPf, HPm, Fo, HPlift, HPtot, cemaKw, dinShaftKw, dinKw, jhKw, designKw, motorKw,
-               governs: cemaKw >= dinKw ? 'CEMA' : 'DIN 15262 / J&H' };
+      const cemaKw = (sum*Fo + HPlift)/drive.eff*0.7457;
+      return { absorbedKw, requiredKw, motorKw, sf, jhKw: absorbedKw, Fd, Fb, HPf, HPm, Fo, HPlift, cemaKw };
     }
 
     /* ---------- 3. results ---------- */
@@ -242,7 +242,7 @@
     const fl = flightPerM(pipe, P);
     const span = Lscrew/nSec;
     const defl = deflection(pipe, P, span);
-    const Tabs = N > 0 ? 9550*(pw.cemaKw*drive.eff)/N : 0;         // absorbed at screw
+    const Tabs = N > 0 ? 9550*pw.absorbedKw/N : 0;                 // running torque at screw
     const Tmotor = N > 0 ? 9550*pw.motorKw/N : 0;                  // full motor torque at screw
     const shaftAllow = sAllow(shaftMm);
     const pipeAllow = D_.pipeTau*1e6 * pipe.J/(pipe.odm/2);
@@ -257,11 +257,12 @@
     issues.forEach(([lvl, msg]) => add(lvl, msg));
     if (Qt <= 0) add('fail', 'Enter a capacity (t/h).');
     if (autoNote) add('fail', autoNote);
-    if (theta > 45) add('fail', `Incline ${theta}° is beyond inclined-screw practice — use a vertical screw or bucket elevator.`);
-    else if (theta > 20 && inp.trough !== 'tube') add('warn', `Incline ${theta}° — a tubular housing reduces fall-back (capacity factor ${sp.kInc.toFixed(2)}).`);
-    if (N > maxRpm) add('fail', `Speed ${N.toFixed(0)} rpm exceeds CEMA max ${maxRpm.toFixed(0)} rpm for ${mat.load} % loading — increase diameter.`);
-    else if (N > 0.9*maxRpm) add('warn', `Speed is ${(N/maxRpm*100).toFixed(0)} % of CEMA max — little margin for capacity surges.`);
-    else add('ok', `Speed ${N.toFixed(1)} rpm ≤ CEMA max ${maxRpm.toFixed(0)} rpm.`);
+    if (theta > 45) add('fail', `Incline ${+theta.toFixed(1)}° is beyond inclined-screw practice — use a vertical screw or bucket elevator.`);
+    else if (theta > 20 && inp.trough !== 'tube') add('warn', `Incline ${+theta.toFixed(1)}° — a tubular housing reduces fall-back (capacity factor ${sp.kInc.toFixed(2)}).`);
+    if (N > maxRpm) add('fail', `Speed ${N.toFixed(0)} rpm exceeds the recommended maximum of ${maxRpm.toFixed(0)} rpm for this material — increase the diameter.`);
+    else if (vAxial > V_MAX) add('fail', `Product speed ${vAxial.toFixed(2)} m/s exceeds the ${V_MAX} m/s limit — increase the diameter.`);
+    else if (N > 0.9*maxRpm) add('warn', `Speed ${N.toFixed(0)} rpm is close to the recommended maximum of ${maxRpm.toFixed(0)} rpm — little margin for capacity surges.`);
+    else if (Qt > 0) add('ok', `Speed ${N.toFixed(1)} rpm ≤ recommended ${maxRpm.toFixed(0)} rpm (product speed ${vAxial.toFixed(2)} m/s).`);
     if (Qv > 0 && sp.N < MIN_RPM) add('warn', `At full fill the screw would turn only ${sp.N.toFixed(1)} rpm — calculated at the ${MIN_RPM} rpm practical minimum with ${(fillRun*100).toFixed(0)} % fill. A smaller screw may suffice.`);
     if (lump > lumpAllow) add('fail', `Lump ${lump} mm exceeds the ${lumpAllow.toFixed(0)} mm allowed for this diameter / lump class.`);
     else if (lump > 0) add('ok', `Lump ${lump} mm ≤ ${lumpAllow.toFixed(0)} mm allowed.`);
@@ -279,12 +280,11 @@
     if (num(inp.temp, 25) > 200) add('warn', `Material at ${inp.temp} °C — check thermal expansion, seals, bearings and paint.`);
     else if (num(inp.temp, 25) > 80) add('warn', `Material at ${inp.temp} °C — specify high-temperature seals and grease.`);
     if (inp.flightFab === 'helicoid' && Dmm > 400) add('warn', 'Helicoid flights are normally limited to ≤ 400 mm diameter — use sectional.');
-    if (pw.governs !== 'CEMA') add('ok', `Motor governed by DIN/J&H power (${pw.dinKw.toFixed(2)} kW > CEMA ${pw.cemaKw.toFixed(2)} kW).`);
-    if (pw.motorKw / pw.designKw > 1.6 && pw.motorKw > 1) add('ok', `Motor ${pw.motorKw} kW has generous margin over ${pw.designKw.toFixed(2)} kW required.`);
+    if (Qt > 0) add('ok', `Motor ${pw.motorKw} kW for ${pw.absorbedKw.toFixed(2)} kW absorbed (service factor ${sf}).`);
 
     return {
       Dmm, Dm, P, Pmm: Math.round(P*1000), row, pipe, shaftMm, tFl, L, Lscrew, Lh, H, theta, Qt, Qv, fill, fillRun, Nfull: sp.N, mat, flt, fab, pad,
-      N, maxRpm, speedPct: N/maxRpm*100, vRev: sp.vRev, kInc: sp.kInc, vAxial, tipSpeed,
+      N, maxRpm, vMax: V_MAX, speedPct: N/maxRpm*100, vRev: sp.vRev, kInc: sp.kInc, vAxial, tipSpeed,
       power: pw, motorKw: pw.motorKw, drive, gearRatio: N > 0 ? 1450/N : 0,
       Tabs, Tmotor, shaftAllow, pipeAllow, sMat, hb,
       nSec, hangers, span, defl, deflLimitMm, flight: fl, screwKg,
