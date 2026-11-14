@@ -121,6 +121,20 @@ const tiny = bi({ tph:0.01 });
 check('Tiny capacity runs at 10 rpm minimum', 'Validation', 10, tiny.N, 0);
 check('Tiny capacity: no false torque overload', 'Validation', 1, tiny.Tmotor <= tiny.pipeAllow && tiny.Tmotor <= tiny.shaftAllow ? 1 : 0, 0);
 
+/* 11 — Ten cases run on the J&H website (14-Nov-2026), same geometry as J&H's standard screws.
+   Speed and the J&H power formula must match J&H. [id, rho, λ, fill %, t/h, Lh, H, D, J&H rpm, J&H kW] */
+const JHS = {200:[3,114.3,4,200], 300:[3,139.7,5,300], 400:[4,168.3,6,350], 500:[4,168.3,6,400], 800:[5,273.0,6.3,650]};
+[[1,1500,3.0,30,15,8,0,300,33.45,0.98],[2,750,2.3,45,40,12,0,300,118.94,3.01],[3,700,5.0,30,25,6,0,400,54.82,2.04],
+ [4,1600,5.0,15,30,10,0,500,29.92,4.09],[5,850,6.5,30,20,8,0,300,78.71,2.83],[6,590,2.3,30,3,5,0,200,66.77,0.09],
+ [7,1200,3.4,30,30,20,0,500,19.94,5.56],[8,1360,4.0,15,100,15,0,800,28.3,16.35],[9,1500,3.0,30,15,8,2,300,45.29,1.69],
+ [10,750,2.3,45,20,10,3.64,400,48.16,3.45]].forEach(([id, rho, lam, fill, tph, Lh, H, D, rpm, kW]) => {
+  const g = JHS[D]; SC.DATA.pipes['jh_' + D] = { od:g[1], t:g[2], label:'J&H pipe' };
+  const R = SC.design(Object.assign({}, base, { rho, lam, fm:1, fillPct:fill, tph, L:Math.hypot(Lh, H), angle:Math.atan2(H, Lh)*180/Math.PI,
+    D, pitchType:'custom', pitch:g[3], tFl:g[0], pipeMode:'jh_' + D }));
+  check(`J&H case ${id}: speed, rpm`, 'J&H website', rpm, R.Nfull, 0.5);
+  check(`J&H case ${id}: power, kW (J&H formula)`, 'J&H website', kW, R.power.jhKw, kW < 0.2 ? 12 : 1.5);
+});
+
 /* render */
 const tb2 = document.querySelector('#t tbody');
 rows.forEach(r => {

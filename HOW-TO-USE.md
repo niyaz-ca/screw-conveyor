@@ -84,7 +84,7 @@ Speed, volume capacity and power match J&H exactly when the inputs are the same 
 
 ## Checking it still works
 
-Open **`tests.html`**. It runs 35 checks against J&H, the CEMA worked example and catalog weights. Every row should say **PASS**. Run it again after anyone changes the formulas.
+Open **`tests.html`**. It runs 55 checks, including 10 cases run on the J&H website, against J&H, the CEMA worked example and catalog weights. Every row should say **PASS**. Run it again after anyone changes the formulas.
 
 ## Limits — when to get a detailed design
 
