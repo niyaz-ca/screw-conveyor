@@ -108,7 +108,7 @@
     }
     if (typeof c.v === 'number') return isFinite(c.v) ? `<c r="${ref}"${s}><v>${c.v}</v></c>` : '';
     if (c.v == null || c.v === '') return s ? `<c r="${ref}"${s}/>` : '';
-    return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${esc(c.v)}</t></is></c>`;
+    return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${esc(String(c.v).slice(0, 32000))}</t></is></c>`;   // Excel cell limit 32,767
   }
   function sheetXml(sh){
     const rows = sh.rows.map((r, i) => {

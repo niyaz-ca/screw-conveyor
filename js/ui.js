@@ -32,13 +32,13 @@
   /* ---------- storage (every access guarded) ---------- */
   const store = {
     get(k, d){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch(e){ return d; } },
-    set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+    set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch(e){ return false; } }   // false = not saved
   };
 
   /* ---------- formatting ---------- */
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const fmt = (n, dp=0) => isFinite(n) ? Number(n).toLocaleString('en-US', {minimumFractionDigits:dp, maximumFractionDigits:dp}) : '—';
-  const cur = () => S.rates.currency || 'AED';
+  const cur = () => esc(S.rates.currency || 'AED');      // escaped: safe to place in HTML
   const money = (n, dp=0) => `${cur()} ${fmt(n, dp)}`;
   const qtyFmt = (q, unit) => fmt(q, unit === 'm' ? 2 : (q % 1 ? 1 : 0));
   const toast = msg => { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 2600); };
@@ -173,7 +173,7 @@
         ${field('covers','Bolted covers included',{type:'chk'})}
         ${field('paintInside','Paint inside trough & screw',{type:'chk'})}
       </div>`)}
-      ${sec('extras', '7 · Optional extras', `<div class="extras"><span class="hd"></span><span class="hd">Item</span><span class="hd">Qty</span><span class="hd">Unit price (${esc(cur())})</span>
+      ${sec('extras', '7 · Optional extras', `<div class="extras"><span class="hd"></span><span class="hd">Item</span><span class="hd">Qty</span><span class="hd">Unit price (${cur()})</span>
         ${D_.extras.map(x => { const e = S.inp.extras[x.key] || {}; const dflt = x.base + x.perKw*(S.R ? S.R.motorKw : 0);
           return `<input type="checkbox" data-x="${x.key}.on"${e.on ? ' checked' : ''}><span>${esc(x.label)}</span>
           <input type="number" data-x="${x.key}.qty" value="${esc(e.qty || 1)}" min="1" step="1">
@@ -269,7 +269,7 @@
       return grpHead(sec2, null, list.reduce((a, l) => a + l.amount, 0)) + list.map(l =>
       `<tr><td>${esc(l.name)}<div class="d">${esc(l.spec)}</div></td><td class="n">${qtyFmt(l.qty, l.unit)}</td><td>${esc(l.unit)}</td>
         <td></td><td class="n">${fmt(l.unitPrice)} /${esc(l.unit)}</td><td class="n">${ovInput(l)}</td></tr>`).join(''); };
-    const rateBox = (k, label) => `<label class="rbox"><span>${label}</span><input type="number" data-r="${k}" value="${esc(S.rates[k])}" step="0.5"><em>${esc(cur())}/kg</em></label>`;
+    const rateBox = (k, label) => `<label class="rbox"><span>${label}</span><input type="number" data-r="${k}" value="${esc(S.rates[k])}" step="0.5"><em>${cur()}/kg</em></label>`;
     const pct = k => `<input type="number" data-r="${k}" value="${esc(S.rates[k])}" step="0.5">`;
     const m = (label, val, unit, small) => `<div class="metric"><span>${label}</span><b>${val}</b><em>${unit}</em>${small ? `<small>${small}</small>` : ''}</div>`;
     return `
@@ -288,7 +288,7 @@
         <div class="rates-inline"><b>All-in rates (material + labour)</b>
           ${rateBox('rScrew','Screw')}${rateBox('rMach','Machined parts')}${rateBox('rTrough','Trough & casing')}${rateBox('rStruct','Supports & drive')}
         </div>
-        <div class="tw"><table class="t boq"><thead><tr><th>Item / description</th><th class="n">Qty</th><th>Unit</th><th class="n">Weight kg</th><th class="n">Rate</th><th class="n">Amount ${esc(cur())}</th></tr></thead>
+        <div class="tw"><table class="t boq"><thead><tr><th>Item / description</th><th class="n">Qty</th><th>Unit</th><th class="n">Weight kg</th><th class="n">Rate</th><th class="n">Amount ${cur()}</th></tr></thead>
           <tbody>
             ${fabRows}
             ${otherRows('Bought-out items')}
@@ -308,7 +308,7 @@
             <tr><td>Contingency ${pct('contingency')} %</td><td class="n">${fmt(C.contingency)}</td></tr>
             <tr><td><b>Total cost</b></td><td class="n"><b>${fmt(C.costTotal)}</b></td></tr>
             <tr><td>Profit ${pct('profit')} %</td><td class="n">${fmt(C.profit)}</td></tr>
-            <tr class="big"><td>Selling price per unit (${esc(cur())})</td><td class="n">${fmt(C.sellUnit)}</td></tr>
+            <tr class="big"><td>Selling price per unit (${cur()})</td><td class="n">${fmt(C.sellUnit)}</td></tr>
             ${C.qty > 1 ? `<tr class="big"><td>Total × ${C.qty} units</td><td class="n">${fmt(C.sellTotal)}</td></tr>` : ''}
           </table>
           <label class="f chk" style="padding-top:12px"><input type="checkbox" id="chkPrintPrices"${S.printPrices ? ' checked' : ''}><span>Include prices when printing</span></label>
@@ -357,7 +357,7 @@
       const hx = x0 + lenPx*k/R.nSec;
       s += `<line class="acs" x1="${hx}" y1="${yT-6}" x2="${hx}" y2="${yC}" stroke-width="2"/><rect class="ac" x="${hx-6}" y="${yC-6}" width="12" height="12" rx="2"/><text x="${hx}" y="${yT-12}" text-anchor="middle">HB</text>`;
     }
-    const nIn = Math.max(0, +inp.inlets || 0), nOut = Math.max(0, +inp.outlets || 0);
+    const nIn = B.geom.nIn, nOut = B.geom.nOut;             // already limited to 0–10 by the engine
     for (let i = 0; i < nIn; i++){ const ix = x0 + 18 + i*70; s += `<path class="tr" d="M${ix} ${yT} L${ix+44} ${yT} L${ix+36} ${yT-26} L${ix+8} ${yT-26} Z"/>`; }
     if (nIn) s += `<text x="${x0+40}" y="${yT-32}" text-anchor="middle">INLET${nIn>1?' ×'+nIn:''}</text>`;
     for (let i = 0; i < nOut; i++){ const ox = x0 + lenPx - 62 - i*70; s += `<path class="tr" d="M${ox} ${yB} L${ox+44} ${yB} L${ox+36} ${yB+26} L${ox+8} ${yB+26} Z"/>`; }
@@ -365,7 +365,8 @@
     const dx = x0 + lenPx + 26;
     s += `<rect class="tr" x="${dx}" y="${yC-20}" width="34" height="40" rx="3"/><rect class="tr" x="${dx+34}" y="${yC-14}" width="52" height="28" rx="4"/><rect class="ac" x="${dx+86}" y="${yC-4}" width="8" height="8"/>`;
     s += `<text x="${dx+48}" y="${yC-28}" text-anchor="middle">${R.motorKw} kW</text>`;
-    for (let k = 0; k <= B.geom.nT; k++){ const fx = x0 + lenPx*k/B.geom.nT; s += `<line class="ln" x1="${fx}" y1="${yB}" x2="${fx}" y2="${yB+18}" stroke-width="3"/>`; }
+    const nFeet = Math.min(B.geom.nT, 40);                  // draw at most 40 supports (sketch only)
+    for (let k = 0; k <= nFeet; k++){ const fx = x0 + lenPx*k/nFeet; s += `<line class="ln" x1="${fx}" y1="${yB}" x2="${fx}" y2="${yB+18}" stroke-width="3"/>`; }
     const yd = yB + 62;
     s += `<path class="dim" d="M${x0} ${yd-6} V${yd+6} M${x0+lenPx} ${yd-6} V${yd+6} M${x0} ${yd} H${x0+lenPx}"/>`;
     s += `<text x="${x0+lenPx/2}" y="${yd-5}" text-anchor="middle">L = ${fmt(R.L, 2)} m${R.theta > 0 ? ` @ ${fmt(R.theta,1)}°` : ''}</text>`;
@@ -389,7 +390,7 @@
      RENDER
      ================================================================= */
   function render(){
-    document.querySelectorAll('#steps button').forEach(b => b.classList.toggle('on', b.dataset.step === S.step));
+    document.querySelectorAll('#steps button').forEach(b => { const on = b.dataset.step === S.step; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
     const design = S.step === 'design';
     document.querySelectorAll('details[data-sec]').forEach(d => { S.open[d.dataset.sec] = d.open; });   // keep folds as they are
     store.set(LS.open, S.open);
@@ -416,10 +417,10 @@
       screw: `${(D_.pitches[i.pitchType]||{}).label ? (D_.pitches[i.pitchType].label.split(' (')[0].toLowerCase()) : 'pitch ' + R.Pmm + ' mm'} · ${R.tFl} mm ${esc(R.fab.label.split(' (')[0].toLowerCase())} · ${esc(R.pipe.label)} · ${esc(i.mocScrew)}`,
       shaft: `Ø${R.shaftMm} ${esc(R.sMat.label.split(' ')[0])} · ${R.hangers} hanger${R.hangers===1?'':'s'} · ${esc((D_.endBearings[i.endBearing]||{}).label || '')}`,
       drive: `${R.motorKw} kW · ${esc(R.drive.label.split(' (')[0])} · SF ${R.power.sf}`,
-      trough: `${esc((D_.troughTypes[i.trough]||{}).label ? D_.troughTypes[i.trough].label.split(' (')[0].split(',')[0] : i.trough)} ${i.tTr || R.row.tTr} mm · ${B.geom.nT} sections · ${esc(i.mocTrough)}`,
+      trough: `${esc((D_.troughTypes[i.trough]||{}).label ? D_.troughTypes[i.trough].label.split(' (')[0].split(',')[0] : i.trough)} ${fmt(B.geom.tTrMm, 1)} mm · ${B.geom.nT} sections · ${esc(i.mocTrough)}`,
       extras: nExtra ? `${nExtra} selected` : 'none selected',
       project: [i.client, i.project, i.tag].filter(Boolean).map(esc).join(' · ') || 'not filled in',
-      rates: `${esc(cur())} · SS304 ×${S.rates.fSS304} · paint ${S.rates.paint}/m² · motor ${S.rates.motorA} + ${S.rates.motorB}/kW`
+      rates: `${cur()} · SS304 ×${fmt(S.rates.fSS304, 2)} · paint ${fmt(S.rates.paint)}/m² · motor ${fmt(S.rates.motorA)} + ${fmt(S.rates.motorB)}/kW`
     };
     document.querySelectorAll('[data-sum]').forEach(el => { const k = el.dataset.sum; if (sums[k] != null) el.innerHTML = sums[k]; });
   }
@@ -444,13 +445,21 @@
       setInp(t.dataset.k, t.type === 'checkbox' ? t.checked : t.value);
       if (t.tagName === 'SELECT' || t.type === 'checkbox'){ recompute(); render(); }
     } else if (t.dataset.r){
-      S.rates[t.dataset.r] = t.tagName === 'SELECT' ? t.value : (t.value === '' ? SC.DEFAULT_RATES[t.dataset.r] : parseFloat(t.value));
-      store.set(LS.rates, S.rates); recompute(); render();
+      const k = t.dataset.r, v = t.tagName === 'SELECT' ? t.value : (t.value === '' ? SC.DEFAULT_RATES[k] : parseFloat(t.value));
+      const clean = SC.sanitizeRates(Object.assign({}, S.rates, { [k]: v }));
+      if (clean[k] !== v) toast('Rates must be zero or a positive number — previous value kept');
+      S.rates = clean;
+      if (!store.set(LS.rates, S.rates)) toast('Could not save rates in this browser — download a backup (Open → Download all projects)');
+      recompute(); render();
     } else if (t.dataset.ov){
-      if (t.value === '') delete S.inp.priceOverrides[t.dataset.ov]; else S.inp.priceOverrides[t.dataset.ov] = t.value;
+      const v = parseFloat(t.value);
+      if (t.value === '') delete S.inp.priceOverrides[t.dataset.ov];
+      else if (isFinite(v) && v >= 0) S.inp.priceOverrides[t.dataset.ov] = t.value;
+      else toast('A price must be zero or a positive number');
       recompute(); render();
     } else if (t.dataset.x){
       const [key, prop] = t.dataset.x.split('.');
+      if (!D_.extras.some(x => x.key === key) || !['on', 'qty', 'price'].includes(prop)) return;
       const e2 = S.inp.extras[key] = Object.assign({}, S.inp.extras[key] || {});
       e2[prop] = t.type === 'checkbox' ? t.checked : t.value;
       recompute(); render();
@@ -474,20 +483,28 @@
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1500);
   }
-  const safe = s => String(s).replace(/[^\w\-]+/g, '_').replace(/^_+|_+$/g, '') || 'project';
+  const safe = s => String(s).replace(/[^\p{L}\p{N}\-]+/gu, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'project';   // keeps Arabic and other letters
   $('#btnNew').addEventListener('click', () => {
     if (!confirm('Start a new project? Unsaved changes to the current project will be lost.')) return;
     S.inp = DEF(); recompute(); go('design');
   });
+  /* saved-project library: always read through here so a corrupt entry can never break the app */
+  const getLib = () => { const l = store.get(LS.lib, []); return Array.isArray(l) ? l.filter(cleanProject).map(cleanProject) : []; };
+  function cleanProject(p){
+    if (!p || typeof p !== 'object' || typeof p.name !== 'string' || !p.name.trim()) return null;
+    return { name:p.name.slice(0, 120), savedAt:typeof p.savedAt === 'string' ? p.savedAt.slice(0, 30) : '', inp:SC.sanitizeInput(p.inp, DEF()) };
+  }
   $('#btnSave').addEventListener('click', () => {
-    const lib = store.get(LS.lib, []).filter(p => p.name !== projName());
-    lib.push({ name:projName(), savedAt:new Date().toISOString(), inp:S.inp });
+    const name = projName(), all = getLib();
+    if (all.some(p => p.name === name) && !confirm(`A project named “${name}” is already saved. Replace it?\n\n(Cancel, then change the Project or Tag in section 8 to save a separate copy.)`)) return;
+    const lib = all.filter(p => p.name !== name);
+    lib.push({ name, savedAt:new Date().toISOString(), inp:S.inp });
     lib.sort((a, b) => a.name.localeCompare(b.name));
-    store.set(LS.lib, lib);
-    toast(`Saved “${projName()}”. Use Open → Download for a file backup.`);
+    if (store.set(LS.lib, lib)) toast(`Saved “${name}”. Use Open → Download for a file backup.`);
+    else alert('Could not save in this browser (storage is full or blocked).\n\nUse Open → Download all projects, or Export Excel, so your work is not lost.');
   });
   function listProjects(){
-    const lib = store.get(LS.lib, []);
+    const lib = getLib();
     $('#projList').innerHTML = lib.length ? lib.map((p, i) => `<div class="p"><b>${esc(p.name)}</b><small>${esc((p.savedAt||'').slice(0,10))}</small>
       <button type="button" class="btn small" data-load="${i}">Open</button><button type="button" class="btn small" data-dl="${i}">Download</button><button type="button" class="btn small" data-del="${i}">Delete</button></div>`).join('')
       : '<p class="hint">No saved projects in this browser yet. Use Save, or import a file.</p>';
@@ -497,27 +514,37 @@
   $('#btnGuideClose').addEventListener('click', () => $('#dlgGuide').close());
   if (!store.get('sce_guide_seen', false)){ store.set('sce_guide_seen', true); setTimeout(() => $('#dlgGuide').showModal(), 400); }   // first visit
   $('#projList').addEventListener('click', e => {
-    const lib = store.get(LS.lib, []);
+    const lib = getLib();
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.load != null){ S.inp = Object.assign(DEF(), lib[+b.dataset.load].inp); recompute(); $('#dlgOpen').close(); go('design'); toast('Project opened'); }
-    if (b.dataset.dl != null){ const p = lib[+b.dataset.dl]; download(`ScrewConveyor_${safe(p.name)}.json`, JSON.stringify({ type:'sce-project', version:1, project:p }, null, 2), 'application/json'); }
-    if (b.dataset.del != null && confirm(`Delete “${lib[+b.dataset.del].name}” from this browser?`)){ lib.splice(+b.dataset.del, 1); store.set(LS.lib, lib); listProjects(); }
+    const p = lib[+(b.dataset.load ?? b.dataset.dl ?? b.dataset.del)];
+    if (!p){ listProjects(); return; }                       // list changed in another tab — refresh it
+    if (b.dataset.load != null){ S.inp = p.inp; recompute(); $('#dlgOpen').close(); go('design'); toast('Project opened'); }
+    if (b.dataset.dl != null) download(`ScrewConveyor_${safe(p.name)}.json`, JSON.stringify({ type:'sce-project', version:1, project:p }, null, 2), 'application/json');
+    if (b.dataset.del != null && confirm(`Delete “${p.name}” from this browser?`)){ store.set(LS.lib, lib.filter(x => x !== p)); listProjects(); }
   });
   $('#btnExportAll').addEventListener('click', () => download(`ScrewConveyor_AllProjects_${today()}.json`,
-    JSON.stringify({ type:'sce-library', version:1, rates:S.rates, projects:store.get(LS.lib, []) }, null, 2), 'application/json'));
+    JSON.stringify({ type:'sce-library', version:1, rates:S.rates, projects:getLib() }, null, 2), 'application/json'));
   $('#fileImport').addEventListener('change', e => {
     const f = e.target.files[0]; if (!f) return;
+    if (f.size > 5*1024*1024){ alert('Import failed: the file is larger than 5 MB — it is not a Screw Conveyor Estimator file.'); e.target.value = ''; return; }
     const rd = new FileReader();
     rd.onload = () => {
       try {
         const d = JSON.parse(rd.result);
-        const lib = store.get(LS.lib, []);
-        const add = p => { const i = lib.findIndex(x => x.name === p.name); if (i >= 0) lib[i] = p; else lib.push(p); };
+        if (!d || typeof d !== 'object') throw new Error('not a Screw Conveyor Estimator file');
+        const lib = getLib();
+        let n = 0;
+        const add = raw => { const p = cleanProject(raw); if (!p) return; n++; const i = lib.findIndex(x => x.name === p.name); if (i >= 0) lib[i] = p; else lib.push(p); };
         if (d.type === 'sce-project') add(d.project);
-        else if (d.type === 'sce-library'){ (d.projects || []).forEach(add); if (d.rates && confirm('Also import the rates saved in this file?')){ S.rates = Object.assign({}, SC.DEFAULT_RATES, d.rates); store.set(LS.rates, S.rates); } }
+        else if (d.type === 'sce-library'){
+          (Array.isArray(d.projects) ? d.projects.slice(0, 1000) : []).forEach(add);
+          if (d.rates && confirm('Also import the rates saved in this file?')){ S.rates = SC.sanitizeRates(d.rates); store.set(LS.rates, S.rates); recompute(); render(); }
+        }
         else throw new Error('not a Screw Conveyor Estimator file');
-        lib.sort((a, b) => a.name.localeCompare(b.name)); store.set(LS.lib, lib); listProjects(); toast('Imported');
-      } catch(err){ alert('Import failed: ' + err.message); }
+        lib.sort((a, b) => a.name.localeCompare(b.name));
+        if (!store.set(LS.lib, lib)) throw new Error('the browser storage is full or blocked');
+        listProjects(); toast(`Imported ${n} project${n === 1 ? '' : 's'}`);
+      } catch(err){ alert('Import failed: ' + (err instanceof SyntaxError ? 'the file is not valid JSON.' : err.message)); }
       e.target.value = '';
     };
     rd.readAsText(f);
@@ -556,11 +583,11 @@
       ${R.checks.filter(c => c.lvl !== 'ok').length ? `<p>${R.checks.filter(c => c.lvl !== 'ok').map(c => `<span class="${c.lvl === 'fail' ? 'bad' : 'warn'}">● ${esc(c.msg)}</span>`).join('<br>')}</p>` : ''}
       <div class="drawing" style="margin-top:8px">${drawing(R, B, i)}</div>
       <h2>Fabrication BOQ (per conveyor)</h2>
-      <table><tr><th>Item</th><th>Description</th><th class="n">Qty</th><th class="n">Weight kg</th>${withPrices ? `<th class="n">Rate /kg</th><th class="n">${esc(cur())}</th>` : ''}</tr>${fabRows}
+      <table><tr><th>Item</th><th>Description</th><th class="n">Qty</th><th class="n">Weight kg</th>${withPrices ? `<th class="n">Rate /kg</th><th class="n">${cur()}</th>` : ''}</tr>${fabRows}
       <tr><th colspan="3">Total fabricated</th><th class="n">${fmt(B.totals.net,1)}</th>${withPrices ? `<th></th><th class="n">${fmt(C.fab)}</th>` : ''}</tr></table>
       <h2>Bought-out items & services</h2>
-      <table><tr><th>Item</th><th>Specification</th><th class="n">Qty</th>${withPrices ? `<th class="n">${esc(cur())}</th>` : ''}</tr>${other}</table>
-      ${withPrices ? `<h2>Price build-up (${esc(cur())})</h2>
+      <table><tr><th>Item</th><th>Specification</th><th class="n">Qty</th>${withPrices ? `<th class="n">${cur()}</th>` : ''}</tr>${other}</table>
+      ${withPrices ? `<h2>Price build-up (${cur()})</h2>
       <table style="width:55%">${[['Fabricated items', C.fab], ['Bought-out items', C.bo], ['Services', C.sv], ['Direct cost', C.direct], ['Overhead '+S.rates.overhead+' %', C.overhead],
         ['Contingency '+S.rates.contingency+' %', C.contingency], ['Profit '+S.rates.profit+' %', C.profit], ['Selling price per unit', C.sellUnit]].concat(C.qty > 1 ? [['Total × '+C.qty, C.sellTotal]] : [])
         .map(([a, b]) => `<tr><th>${a}</th><td class="n">${fmt(b)}</td></tr>`).join('')}</table>` : ''}
@@ -568,10 +595,10 @@
   }
 
   /* ---------- start ---------- */
-  S.inp = Object.assign(DEF(), store.get(LS.cur, {}));
-  S.inp.extras = S.inp.extras || {}; S.inp.priceOverrides = S.inp.priceOverrides || {};
-  S.rates = Object.assign({}, SC.DEFAULT_RATES, store.get(LS.rates, {}));
-  S.open = Object.assign({}, OPEN_DEF, store.get(LS.open, {}));
+  S.inp = SC.sanitizeInput(store.get(LS.cur, {}), DEF());        // never trust stored data
+  if (!store.set('sce_probe', 1)) setTimeout(() => toast('This browser is not saving data (private mode or blocked storage) — download a backup before closing'), 1200);
+  S.rates = SC.sanitizeRates(store.get(LS.rates, {}));
+  { const o = store.get(LS.open, {}); S.open = Object.assign({}, OPEN_DEF); Object.keys(OPEN_DEF).forEach(k => { if (o && typeof o[k] === 'boolean') S.open[k] = o[k]; }); }
   S.step = store.get(LS.step, 'design') === 'boq' ? 'boq' : 'design';
   recompute();
   render();

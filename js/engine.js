@@ -7,18 +7,20 @@
                                raw-material take-off
    SC.cost(B, inp, rates)    → priced lines and commercial summary
 
-   Method
+   SC.sanitizeInput(raw, defaults) / SC.sanitizeRates(raw)
+                             → clean copies of user / imported data
+
+   Method (one method — the J&H calculator, with CEMA component checks)
    ------
-   Capacity / speed  : geometric volume per revolution with CEMA fill
-                       classes and capacity factors (CF2, CF3); max speed
-                       from CEMA Table D; incline correction as J&H.
-   Power (primary)   : CEMA 350  HP = (HPf + HPm)·Fo/e  + lift.
-   Power (check)     : DIN 15262 / J&H  P = Q(λ·Lh + H)/367 + D·L/20.
-   Motor             : next IEC size above max(CEMA, DIN/e) × (1+margin).
-   Torque            : full motor torque at screw speed (CEMA practice),
-                       checked against shaft and pipe allowables.
+   Capacity / speed  : volume per revolution π/4·(D²−d²)·P·fill × incline
+                       factor (J&H); speed limit = recommended max rpm for
+                       the material class (CEMA Table D) and 0.6 m/s.
+   Power             : J&H / DIN 15262  P = Q·L·(λ + H)/367.
+   Motor             : next IEC size above P ÷ efficiency × service factor.
+   Torque            : full motor torque at screw speed, checked against
+                       shaft and pipe allowables (CEMA Table Q basis).
    Deflection        : 5wL⁴/384EI of pipe + flights per screw section;
-                       hangers added until within limit (J&H 1 %·D, or CEMA).
+                       hangers added until sag ≤ 1 % of diameter (J&H).
    ===================================================================== */
 (function(){
   const D_ = SC.DATA;
@@ -30,6 +32,10 @@
   const num = (v, d) => { const x = parseFloat(v); return isFinite(x) ? x : d; };
   const pos = (v, d) => { const x = parseFloat(v); return x > 0 ? x : d; };     // blank / 0 / negative → default
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  // own-property lookup: a key such as "constructor" from a corrupt file must not reach Object.prototype
+  const own = (o, k) => o != null && Object.prototype.hasOwnProperty.call(o, k);
+  const pick = (o, k, d) => own(o, k) ? o[k] : d;
+  const MAX_INLETS = 10, MAX_LENGTH = 100;   // practical upper limits for one conveyor
   function interp(xs, ys, x){
     if (x <= xs[0]) return ys[0];
     for (let i = 1; i < xs.length; i++){
@@ -72,7 +78,7 @@
     return Math.max(0.05, 0.5 - (theta-30)*0.3/15);
   }
 
-  const maxRpmFor = (load, Dmm) => interp(D_.maxRpm.dia, D_.maxRpm[load] || D_.maxRpm['30A'], Dmm/25.4);
+  const maxRpmFor = (load, Dmm) => interp(D_.maxRpm.dia, pick(D_.maxRpm, load, D_.maxRpm['30A']), Dmm/25.4);
 
   /* =================================================================
      DESIGN
@@ -84,7 +90,12 @@
     if (!(rhoIn > 0)) issues.push(['fail', 'Enter the bulk density (kg/m³).']);
     else if (rhoIn < 100 || rhoIn > 4000) issues.push(['warn', `Bulk density ${rhoIn} kg/m³ is unusual — check the units (typical 100–3000).`]);
     if (!(Lin > 0)) issues.push(['fail', 'Enter the conveyor length (m).']);
+    else if (Lin > MAX_LENGTH) issues.push(['fail', `Length ${Lin} m is beyond one screw conveyor — split into conveyors of up to ${MAX_LENGTH} m.`]);
+    else if (Lin > 40) issues.push(['warn', `Length ${Lin} m is long for one screw — check torque and consider two conveyors.`]);
     else if (Lin < 1) issues.push(['warn', `Conveyor length ${Lin} m is very short — check the value.`]);
+    ['tFl', 'tTr', 'tCv', 'tEnd'].forEach(k => {
+      if (num(inp[k], 0) > 50) issues.push(['warn', `A plate thickness of ${num(inp[k], 0)} mm is unusual — check the value.`]);
+    });
     if (angIn < 0) issues.push(['warn', 'A downhill (negative) incline is calculated as horizontal.']);
     if (!(num(inp.fm, NaN) > 0)) issues.push(['warn', 'Material factor Fm should be above 0 (CEMA range 0.4–4).']);
     if (!(num(inp.lam, NaN) > 0)) issues.push(['warn', 'Power factor λ should be above 0 (J&H range 1–6.5).']);
@@ -93,26 +104,26 @@
 
     const mat = {
       rho: rhoIn > 0 ? rhoIn : 1000, fm: Math.max(0, num(inp.fm, 1)), lam: Math.max(0, num(inp.lam, 2.5)), abr: num(inp.abr, 0),
-      load: D_.loadClasses[inp.load] ? inp.load : '30A'
+      load: own(D_.loadClasses, inp.load) ? inp.load : '30A'
     };
     const fill = fillIn > 0 ? Math.min(fillIn, 95)/100 : D_.loadClasses[mat.load].fill;
     const Qt = Math.max(0, num(inp.tph, 0));                  // t/h
     const Qv = rhoIn > 0 ? Qt*1000/mat.rho : 0;               // m³/h
-    const L = Math.max(0.5, Lin > 0 ? Lin : 6);               // overall length, m
+    const L = clamp(Lin > 0 ? Lin : 6, 0.5, MAX_LENGTH);     // overall length, m
     const theta = clamp(num(inp.angle, 0), 0, 90);
     const H = L*Math.sin(theta*Math.PI/180), Lh = L*Math.cos(theta*Math.PI/180);
     const Lscrew = Math.max(0.3, L - 0.05);
-    const flt = D_.flights[inp.flight] || D_.flights.std;
+    const flt = pick(D_.flights, inp.flight, D_.flights.std);
     const pad = clamp(Math.round(num(inp.paddles, 0)), 0, 4);
-    const fab = D_.flightFabs[inp.flightFab] || D_.flightFabs.sectional;
+    const fab = pick(D_.flightFabs, inp.flightFab, D_.flightFabs.sectional);
     const li = loadIdx(mat.load);
-    const pitchRatio = inp.pitchType === 'custom' ? null : (D_.pitches[inp.pitchType] || D_.pitches.full).ratio;
-    const lumpRatio = (D_.lumpClasses[inp.lumpClass] || D_.lumpClasses[1]).ratio;
+    const pitchRatio = inp.pitchType === 'custom' ? null : pick(D_.pitches, inp.pitchType, D_.pitches.full).ratio;
+    const lumpRatio = pick(D_.lumpClasses, inp.lumpClass, D_.lumpClasses[1]).ratio;
     const lump = Math.max(0, num(inp.lump, 0));
-    const mocS = D_.mocs[inp.mocScrew] || D_.mocs.MS;
-    const sMat = D_.shaftMats[inp.shaftMat] || D_.shaftMats.C45;
-    const hb = D_.hangerBearings[inp.hangerType] || D_.hangerBearings.bronze;
-    const drive = D_.drives[inp.drive] || D_.drives.gm_direct;
+    const mocS = pick(D_.mocs, inp.mocScrew, D_.mocs.MS);
+    const sMat = pick(D_.shaftMats, inp.shaftMat, D_.shaftMats.C45);
+    const hb = pick(D_.hangerBearings, inp.hangerType, D_.hangerBearings.bronze);
+    const drive = pick(D_.drives, inp.drive, D_.drives.gm_direct);
     const sf = Math.max(1, pos(inp.serviceFactor, 1.25));     // motor service factor on absorbed power
     const maxSection = Math.max(1, pos(inp.maxSection, 6));
     const pipes = pipeList();
@@ -162,7 +173,7 @@
     const pipeAuto = !inp.pipeMode || inp.pipeMode === 'auto';
     let pipeTreq = 0;                                   // torque the auto pipe must carry (set by the loop)
     // a chosen pipe this big leaves almost no flight (or is bigger than the screw) → use the standard pipe
-    const manualPipe = !pipeAuto && D_.pipes[inp.pipeMode];
+    const manualPipe = !pipeAuto && pick(D_.pipes, inp.pipeMode, null);
     const pipeTooBig = manualPipe && manualPipe.od >= 0.8*Dmm;
     if (pipeTooBig) issues.push(['warn', `Selected pipe Ø${manualPipe.od} is too large for a Ø${Dmm} screw — the standard pipe is used instead.`]);
     function pickPipe(shaft){
@@ -191,6 +202,7 @@
 
     let pipe, sp, nSec, hangers, pw, iter = 0, pipeHint = '';
     for (;;){
+      pipeHint = '';                                    // only the last pass decides the warning
       pipe = pickPipe(shaftMm);
       // "avoid hangers" policy: upsize pipe until each section passes without extra hangers
       if (inp.hangerPolicy === 'pipe' && (pipeAuto || pipeTooBig)){
@@ -280,7 +292,8 @@
     if (num(inp.temp, 25) > 200) add('warn', `Material at ${inp.temp} °C — check thermal expansion, seals, bearings and paint.`);
     else if (num(inp.temp, 25) > 80) add('warn', `Material at ${inp.temp} °C — specify high-temperature seals and grease.`);
     if (inp.flightFab === 'helicoid' && Dmm > 400) add('warn', 'Helicoid flights are normally limited to ≤ 400 mm diameter — use sectional.');
-    if (Qt > 0) add('ok', `Motor ${pw.motorKw} kW for ${pw.absorbedKw.toFixed(2)} kW absorbed (service factor ${sf}).`);
+    if (pw.requiredKw > D_.motorsKw[D_.motorsKw.length-1]) add('fail', `Required motor ${pw.requiredKw.toFixed(0)} kW is above the largest size in this tool (${D_.motorsKw[D_.motorsKw.length-1]} kW) — split the duty.`);
+    else if (Qt > 0) add('ok', `Motor ${pw.motorKw} kW for ${pw.absorbedKw.toFixed(2)} kW absorbed (service factor ${sf}).`);
 
     return {
       Dmm, Dm, P, Pmm: Math.round(P*1000), row, pipe, shaftMm, tFl, L, Lscrew, Lh, H, theta, Qt, Qv, fill, fillRun, Nfull: sp.N, mat, flt, fab, pad,
@@ -298,10 +311,10 @@
      ================================================================= */
   SC.boq = function(inp, R, rates){
     rates = Object.assign({}, SC.DEFAULT_RATES, rates || {});
-    const mS = D_.mocs[inp.mocScrew] || D_.mocs.MS;
-    const mT = D_.mocs[inp.mocTrough] || D_.mocs.MS;
-    const mX = D_.mocs[inp.mocStruct] || D_.mocs.MS;
-    const kS = inp.mocScrew || 'MS', kT = inp.mocTrough || 'MS', kX = inp.mocStruct || 'MS';
+    const mS = pick(D_.mocs, inp.mocScrew, D_.mocs.MS);
+    const mT = pick(D_.mocs, inp.mocTrough, D_.mocs.MS);
+    const mX = pick(D_.mocs, inp.mocStruct, D_.mocs.MS);
+    const kS = own(D_.mocs, inp.mocScrew) ? inp.mocScrew : 'MS', kT = own(D_.mocs, inp.mocTrough) ? inp.mocTrough : 'MS', kX = own(D_.mocs, inp.mocStruct) ? inp.mocStruct : 'MS';
     const Dmm = R.Dmm, Dm = R.Dm, L = R.L, row = R.row;
     const inch = Dmm/25.4;
     const A = (Dmm + 25.4)/1000;                                   // trough inside width
@@ -346,7 +359,7 @@
       qty:2*R.nSec, unit:'nos', unitKg:bushKg, net:bushKg*2*R.nSec,
       raw:{ kind:'bar', key:`RB Ø${Math.ceil(pid/5)*5} — ${kS}`, waste:rates.wBar, moc:kS }, area:0, mocKey:kS, labF:0.8 });
 
-    const sm = R.sMat, shaftKey = inp.shaftMat || 'C45';
+    const sm = R.sMat, shaftKey = own(D_.shaftMats, inp.shaftMat) ? inp.shaftMat : 'C45';
     const shafts = [
       { name:'Drive shaft',    len:0.20 + 4.3*d, qty:1 },
       { name:'Tail shaft',     len:0.15 + 3.2*d, qty:1 },
@@ -400,8 +413,9 @@
       plateItem('Trough & casing', name, `${Math.round(Lo*1000)} × ${Math.round(Wo*1000)} opening, ${Math.round(h*1000)} high, flanged`,
         n, 'nos', kg, tSp, mT, kT, 1.5, 2);
     };
-    spout(Math.max(0, Math.round(num(inp.inlets, 1))), 0.15, 'Inlet spouts');
-    spout(Math.max(0, Math.round(num(inp.outlets, 1))), 0.20, 'Discharge spouts');
+    const nIn = clamp(Math.round(num(inp.inlets, 1)), 0, MAX_INLETS), nOut = clamp(Math.round(num(inp.outlets, 1)), 0, MAX_INLETS);
+    spout(nIn, 0.15, 'Inlet spouts');
+    spout(nOut, 0.20, 'Discharge spouts');
 
     if (R.hangers > 0){
       const hk = (A + 2*C + B + 0.15)*0.10*0.012*mT.rho;
@@ -459,9 +473,9 @@
     if (dk === 'gm_direct') BO('Flexible coupling', `Jaw / tyre coupling for Ø${R.shaftMm} shaft`, 1, 'nos', 150 + 4*R.shaftMm);
     if (dk === 'smr_belt')  BO('V-belt drive set', `Pulleys, belts, bushes for ${kw} kW`, 1, 'set', 300 + 25*kw);
     if (dk === 'gm_chain')  BO('Chain & sprocket set', `Duplex chain, sprockets, tensioner for ${kw} kW`, 1, 'set', 400 + 30*kw);
-    const eb = D_.endBearings[inp.endBearing] || D_.endBearings.flange;
+    const eb = pick(D_.endBearings, inp.endBearing, D_.endBearings.flange);
     BO('End bearings', `${eb.label}, bore Ø${R.shaftMm}`, 2, 'nos', eb.price*Math.pow(ds, 1.8));
-    const sl = D_.seals[inp.seal] || D_.seals.gland;
+    const sl = pick(D_.seals, inp.seal, D_.seals.gland);
     BO('Shaft seals', `${sl.label}, Ø${R.shaftMm}`, 2, 'nos', sl.price*ds);
     BO('Hanger bearings', `${R.hb.label}, Ø${R.shaftMm}`, R.hangers, 'nos', R.hb.price*ds);
     const boltM = R.shaftMm <= 40 ? 12 : R.shaftMm <= 65 ? 16 : R.shaftMm <= 75 ? 20 : R.shaftMm <= 90 ? 22 : R.shaftMm <= 110 ? 24 : 30;
@@ -471,14 +485,14 @@
     const nBolts = Math.ceil(
         (nT + 1)*Math.ceil(flLen/0.15)                                         // trough joint + end flanges
       + (trough !== 'tube' ? 2*Math.ceil(L/0.3) : 0)                            // cover bolts / clamps
-      + (num(inp.inlets,1) + num(inp.outlets,1))*Math.ceil(2*(Dm + A)/0.15)     // spout flanges
+      + (nIn + nOut)*Math.ceil(2*(Dm + A)/0.15)     // spout flanges
       + 4*R.hangers + 4*nSup + 8);                                               // hangers, feet, drive
     BO('General fasteners (Gr 8.8 HDG)', 'Trough, cover, spout, hanger & foot bolts', nBolts, 'sets', rates.bolt);
-    const gasM = (trough !== 'tube' ? 2*L + nT*(A + 2*C) : 0) + (nT + 1)*flLen + (num(inp.inlets,1) + num(inp.outlets,1))*2*(Dm + A);
+    const gasM = (trough !== 'tube' ? 2*L + nT*(A + 2*C) : 0) + (nT + 1)*flLen + (nIn + nOut)*2*(Dm + A);
     BO('Gaskets', 'Neoprene / EPDM 3 mm — covers, flanges, spouts', +gasM.toFixed(1), 'm', rates.gasket);
     (D_.extras || []).forEach(x => {
       const e = (inp.extras || {})[x.key];
-      if (e && e.on) BO(x.label, 'Optional — in scope', Math.max(1, num(e.qty, 1)), 'nos', num(e.price, x.base + x.perKw*kw));
+      if (e && e.on) BO(x.label, 'Optional — in scope', clamp(Math.round(num(e.qty, 1)), 1, 99), 'nos', Math.max(0, num(e.price, x.base + x.perKw*kw)));
     });
 
     /* ----- Services ----- */
@@ -488,7 +502,7 @@
     services.push({ name:'Shop assembly & no-load test run', spec:'Trial assembly, alignment, run test', qty:+asmHr.toFixed(1), unit:'h', unitPrice:rates.shopHr });
     let paintA = 0, pickA = 0;
     items.forEach(it => {
-      const m = D_.mocs[it.mocKey];
+      const m = pick(D_.mocs, it.mocKey, null) || pick(D_.shaftMats, it.mocKey, null);
       if (!it.area) return;
       const interior = /flight|pipe|trough$|U-trough|Flared|Tubular/i.test(it.name);
       const a = (interior && inp.paintInside === false) ? it.area/2 : it.area;
@@ -501,7 +515,7 @@
       net: items.reduce((a, it) => a + it.net, 0),
       gross: items.reduce((a, it) => a + it.gross, 0)
     };
-    return { items, raw, bought, services, totals, geom:{ A, B, C, Wt, nT, nSup, flLen } };
+    return { items, raw, bought, services, totals, geom:{ A, B, C, Wt, nT, nSup, flLen, tTrMm: Math.round(tTr*1000*10)/10, nIn, nOut } };
   };
 
   function screwHandLabel(inp){ return inp.hand === 'LH' ? 'LH' : 'RH'; }
@@ -512,34 +526,37 @@
   SC.cost = function(B, inp, rates){
     rates = Object.assign({}, SC.DEFAULT_RATES, rates || {});
     const ov = inp.priceOverrides || {};
+    // an estimator's price replaces the calculated one only if it is a real, non-negative number
+    const override = (id, base) => { const v = own(ov, id) && ov[id] !== '' ? parseFloat(ov[id]) : NaN; return isFinite(v) && v >= 0 ? v : base; };
+    const pct = v => Math.max(0, num(v, 0));
     const lines = [];
     /* Fabricated items: net weight × all-in rate (material + labour [+ machining]) of the
        item's group, × material factor for stainless / wear plate / alloy shafts. */
     B.items.forEach(it => {
-      const rate = num(rates[SC.RATE_GROUPS[it.grp]], 0) * SC.mocFactor(it.mocKey, rates);
+      const rate = Math.max(0, num(rates[SC.RATE_GROUPS[it.grp]], 0)) * SC.mocFactor(it.mocKey, rates);
       const base = it.net*rate;
       const id = 'F:'+it.name;
-      const amount = ov[id] != null && ov[id] !== '' ? num(ov[id], base) : base;
+      const amount = override(id, base);
       lines.push({ id, sec:'Fabricated items', grp:it.grp, name:it.name, spec:it.spec, qty:it.qty, unit:it.unit, net:it.net, gross:it.gross,
                    rate, amount, overridden: amount !== base });
     });
     B.bought.forEach((b, i) => {
       const id = 'B:'+b.name, base = b.qty*b.unitPrice;
-      const amount = ov[id] != null && ov[id] !== '' ? num(ov[id], base) : base;
+      const amount = override(id, base);
       lines.push({ id, sec:'Bought-out items', name:b.name, spec:b.spec, qty:b.qty, unit:b.unit, unitPrice:b.unitPrice, amount, overridden: amount !== base });
     });
     B.services.forEach((s, i) => {
       const id = 'S:'+s.name, base = s.qty*s.unitPrice;
-      const amount = ov[id] != null && ov[id] !== '' ? num(ov[id], base) : base;
+      const amount = override(id, base);
       lines.push({ id, sec:'Services', name:s.name, spec:s.spec, qty:s.qty, unit:s.unit, unitPrice:s.unitPrice, amount, overridden: amount !== base });
     });
     const sum = sec => lines.filter(l => l.sec === sec).reduce((a, l) => a + l.amount, 0);
     const fab = sum('Fabricated items'), bo = sum('Bought-out items'), sv = sum('Services');
     const direct = fab + bo + sv;
-    const overhead = direct*rates.overhead/100;
-    const contingency = (direct + overhead)*rates.contingency/100;
+    const overhead = direct*pct(rates.overhead)/100;
+    const contingency = (direct + overhead)*pct(rates.contingency)/100;
     const costTotal = direct + overhead + contingency;
-    const profit = costTotal*rates.profit/100;
+    const profit = costTotal*pct(rates.profit)/100;
     const sellUnit = costTotal + profit;
     const qty = Math.max(1, Math.round(num(inp.qty, 1)));
     return { lines, fab, bo, sv, direct, overhead, contingency, costTotal, profit, sellUnit, qty,
@@ -549,7 +566,64 @@
   /* BOQ group → all-in rate key in SC.DEFAULT_RATES */
   SC.RATE_GROUPS = { 'Screw assembly':'rScrew', 'Machined parts':'rMach', 'Trough & casing':'rTrough', 'Supports & drive':'rStruct' };
   /* all-in rate multiplier by material: carbon steel / C45 = 1 */
-  SC.mocFactor = (key, rates) => num((rates || SC.DEFAULT_RATES)['f' + key], 1);
+  SC.mocFactor = (key, rates) => Math.max(0, num(pick(rates || SC.DEFAULT_RATES, 'f' + key, 1), 1));
+
+  /* =================================================================
+     SANITISING — every project or rates object that comes from storage
+     or from an imported file passes through here before it is used.
+     Unknown keys are dropped, choices must be one of the allowed values,
+     text is length-limited, numbers must be finite.
+     ================================================================= */
+  const keysOf = o => Object.keys(o);
+  const ENUMS = {
+    matKey: D_.materials.map(m => m.key).concat(['custom']), load: keysOf(D_.loadClasses), abr: ['0', '1', '2'],
+    lumpClass: keysOf(D_.lumpClasses), Dsel: ['auto', 'custom'].concat(D_.sizes.map(s => String(s.D))),
+    pitchType: keysOf(D_.pitches).concat(['custom']), flight: keysOf(D_.flights), paddles: ['0', '1', '2', '3', '4'],
+    flightFab: keysOf(D_.flightFabs), hand: ['RH', 'LH'], pipeMode: ['auto'].concat(keysOf(D_.pipes)),
+    shaftMode: ['auto'].concat(D_.shafts.map(String)), shaftMat: keysOf(D_.shaftMats), hangerPolicy: ['hangers', 'pipe'],
+    hangerType: keysOf(D_.hangerBearings), drive: keysOf(D_.drives), trough: keysOf(D_.troughTypes),
+    mocScrew: keysOf(D_.mocs), mocTrough: keysOf(D_.mocs), mocStruct: keysOf(D_.mocs),
+    endBearing: keysOf(D_.endBearings), seal: keysOf(D_.seals)
+  };
+  const TEXT = { client:120, project:120, tag:60, preparedBy:80, date:10, rev:20, matName:120, paintSpec:200 };
+  const BOOL = ['covers', 'paintInside'];
+  const cleanNum = (v, d) => (typeof v === 'number' && isFinite(v)) ? v
+                            : (typeof v === 'string' && v.length <= 20 && (v.trim() === '' || isFinite(parseFloat(v)))) ? v : d;
+
+  SC.sanitizeInput = function(raw, defaults){
+    const out = {}, src = (raw && typeof raw === 'object') ? raw : {};
+    keysOf(defaults).forEach(k => {
+      const d = defaults[k], v = own(src, k) ? src[k] : d;
+      if (own(ENUMS, k)) out[k] = ENUMS[k].includes(String(v)) ? (typeof d === 'number' ? +v : String(v)) : d;
+      else if (own(TEXT, k)) out[k] = (typeof v === 'string' || typeof v === 'number') ? String(v).slice(0, TEXT[k]) : d;
+      else if (BOOL.includes(k)) out[k] = typeof v === 'boolean' ? v : d;
+      else if (k === 'extras' || k === 'priceOverrides') out[k] = {};
+      else out[k] = cleanNum(v, d);
+    });
+    out.extras = {}; out.priceOverrides = {};
+    const ex = (src.extras && typeof src.extras === 'object') ? src.extras : {};
+    D_.extras.forEach(x => {
+      if (!own(ex, x.key) || !ex[x.key] || typeof ex[x.key] !== 'object') return;
+      const e = ex[x.key];
+      out.extras[x.key] = { on: e.on === true, qty: cleanNum(e.qty, 1), price: cleanNum(e.price, '') };
+    });
+    const ov = (src.priceOverrides && typeof src.priceOverrides === 'object') ? src.priceOverrides : {};
+    keysOf(ov).slice(0, 200).forEach(id => {
+      if (typeof id === 'string' && id.length <= 120 && /^[FBS]:/.test(id)) { const v = cleanNum(ov[id], null); if (v !== null && v !== '') out.priceOverrides[id] = v; }
+    });
+    return out;
+  };
+
+  SC.sanitizeRates = function(raw){
+    const out = Object.assign({}, SC.DEFAULT_RATES), src = (raw && typeof raw === 'object') ? raw : {};
+    keysOf(SC.DEFAULT_RATES).forEach(k => {
+      if (!own(src, k)) return;
+      if (k === 'currency') { if (D_.currencies.includes(src[k])) out[k] = src[k]; return; }
+      const v = parseFloat(src[k]);
+      if (isFinite(v) && v >= 0 && v < 1e7) out[k] = v;
+    });
+    return out;
+  };
 
   SC.util = { num, interp, helicoidArea, inclineFactor, maxRpmFor, nextMotor };
 })();

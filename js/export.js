@@ -72,7 +72,7 @@
         const r = sh.next();
         const unitIsLen = l.unit === 'm';
         sh.add([N(++n, 5), T(l.name, 3), T(l.spec + (l.overridden ? '  [price fixed by estimator]' : ''), 11), T(it.mocKey, 3),
-          N(unitIsLen ? r2(l.qty) : l.qty, unitIsLen ? 4 : 5), T(l.unit, 3), N(r2(l.net), 6), N(factor, 4),
+          N(unitIsLen ? r2(l.qty) : l.qty, unitIsLen ? 4 : 5), T(l.unit, 3), N(l.net, 6), N(factor, 4),
           F(`${rateRef[rk]}*H${r}`, r2(l.rate), 4),
           l.overridden ? N(Math.round(l.amount), 18) : F(`G${r}*I${r}`, Math.round(l.amount), 5)]);
       });
@@ -127,7 +127,7 @@
     B.raw.forEach(x => {
       const r = pl.next();
       const w = x.net > 0 ? Math.round((x.gross/x.net - 1)*1000)/10 : 0;
-      pl.add([T(x.key, 3), T(x.moc, 3), x.len ? N(r2(x.len), 4) : T('', 3), N(r2(x.net), 6), N(w, 6), F(`D${r}*(1+E${r}/100)`, r2(x.gross), 6)]);
+      pl.add([T(x.key, 3), T(x.moc, 3), x.len ? N(r2(x.len), 4) : T('', 3), N(x.net, 6), N(w, 6), F(`D${r}*(1+E${r}/100)`, r2(x.gross), 6)]);
     });
     const p1 = pl.next() - 1;
     pl.add([T('Total', 13), T('', 13), T('', 13), F(`SUM(D${p0}:D${p1})`, r2(B.totals.net), 15), T('', 13), F(`SUM(F${p0}:F${p1})`, r2(B.totals.gross), 15)]);
@@ -162,7 +162,7 @@
     sec('Design checks');
     R.checks.forEach(c => ds.add([T({ ok:'OK', warn:'NOTE', fail:'NOT OK' }[c.lvl], c.lvl === 'ok' ? 3 : 10), T(c.msg, 3)]));
 
-    const safe = s => String(s || '').replace(/[^\w\-]+/g, '_').replace(/^_+|_+$/g, '');
+    const safe = s => String(s || '').replace(/[^\p{L}\p{N}\-]+/gu, '_').replace(/^_+|_+$/g, '').slice(0, 60);   // keeps Arabic and other letters
     return {
       blob: SC.xlsx.build([sh, pl, ds]),
       filename: `BOQ_${safe(i.project) || 'Project'}_${safe(i.tag) || 'SC'}.xlsx`

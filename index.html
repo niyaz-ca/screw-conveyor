@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Safety net: only this app's own script files may run; no inline or remote code, no network calls. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <title>Screw Conveyor Estimator</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%23c2410c'/%3E%3Crect x='5' y='13' width='30' height='14' rx='3' fill='none' stroke='white' stroke-width='2.5'/%3E%3Cpath d='M9 27 L14 13 M15 27 L20 13 M21 27 L26 13 M27 27 L32 13' stroke='white' stroke-width='2'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/app.css">
@@ -26,9 +29,9 @@
   </div>
 </header>
 
-<nav class="steps" id="steps" role="tablist">
-  <button data-step="design"><b>1</b> Design</button>
-  <button data-step="boq"><b>2</b> BOQ &amp; cost</button>
+<nav class="steps" id="steps" role="tablist" aria-label="Screens">
+  <button data-step="design" role="tab"><b>1</b> Design</button>
+  <button data-step="boq" role="tab"><b>2</b> BOQ &amp; cost</button>
 </nav>
 
 <main class="layout" id="layout">

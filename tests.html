@@ -120,6 +120,29 @@ check('Zero flight thickness uses the standard', 'Validation', bi({}).tFl, bi({ 
 const tiny = bi({ tph:0.01 });
 check('Tiny capacity runs at 10 rpm minimum', 'Validation', 10, tiny.N, 0);
 check('Tiny capacity: no false torque overload', 'Validation', 1, tiny.Tmotor <= tiny.pipeAllow && tiny.Tmotor <= tiny.shaftAllow ? 1 : 0, 0);
+check('Motor above largest size is a failure', 'Validation', 1, has(bi({ tph:2000, L:60, Dmode:'manual', D:800 }), 'fail', /largest size/), 0);
+check('Length over 100 m is a failure', 'Validation', 1, has(bi({ L:1e6 }), 'fail', /beyond one screw/), 0);
+check('Length capped for the calculation', 'Validation', 100, bi({ L:1e6 }).L, 0);
+
+/* 12 — Security and data safety: corrupt or hostile files must never reach the app unchecked */
+const XSS = '<img src=x onerror=alert(1)>';
+const DEFS = Object.assign({}, base, { matName:'', client:'', tph:15, L:8, rho:1500, covers:true, paintInside:true, extras:{}, priceOverrides:{} });
+const si = SC.sanitizeInput({ mocScrew:'constructor', pipeMode:'__proto__', drive:'toString', matName:XSS + 'x'.repeat(500),
+  tph:{ evil:1 }, L:'1e309', covers:'yes', unknownKey:1, extras:{ vfd:{ on:true, qty:'2', price:XSS }, evil:{ on:true } },
+  priceOverrides:{ 'F:U-trough':'-5', 'B:Geared motor':'900', 'X:bad':'1', 'F:Inlet spouts':XSS } }, DEFS);
+check('Unknown choice → default (mocScrew "constructor")', 'Security', 1, si.mocScrew === DEFS.mocScrew && si.pipeMode === DEFS.pipeMode && si.drive === DEFS.drive ? 1 : 0, 0);
+check('Text is length-limited', 'Security', 1, si.matName.length <= 120 ? 1 : 0, 0);
+check('Non-number values → default', 'Security', 1, si.tph === DEFS.tph && si.L === DEFS.L && si.covers === DEFS.covers ? 1 : 0, 0);
+check('Unknown keys and extras dropped', 'Security', 1, !('unknownKey' in si) && !('evil' in si.extras) && si.extras.vfd.price === '' ? 1 : 0, 0);
+check('Only valid price overrides kept', 'Security', 1, JSON.stringify(si.priceOverrides) === JSON.stringify({ 'F:U-trough':'-5', 'B:Geared motor':'900' }) ? 1 : 0, 0);
+const sr = SC.sanitizeRates({ currency:XSS, rScrew:-3, rMach:'abc', rTrough:'12', profit:1e12, constructor:1 });
+check('Rates: bad currency, negative, text and huge values rejected', 'Security', 1,
+  sr.currency === SC.DEFAULT_RATES.currency && sr.rScrew === SC.DEFAULT_RATES.rScrew && sr.rMach === SC.DEFAULT_RATES.rMach && sr.rTrough === 12 && sr.profit === SC.DEFAULT_RATES.profit ? 1 : 0, 0);
+const raw = Object.assign({}, base, { tph:15, rho:1500, fm:1.4, lam:3, L:8, Dmode:'auto', mocScrew:'constructor', mocTrough:'toString', shaftMat:'__proto__', inlets:1e6 });
+const rr = SC.design(raw), rb = SC.boq(raw, rr, {}), rc = SC.cost(rb, Object.assign({}, raw, { priceOverrides:{ 'F:U-trough':'-500' } }), {});
+check('Engine survives hostile keys (finite weights)', 'Security', 1, isFinite(rb.totals.net) && rb.totals.net > 0 && isFinite(rc.sellUnit) ? 1 : 0, 0);
+check('Inlets limited to 10', 'Security', 10, rb.geom.nIn, 0);
+check('Negative price override ignored', 'Security', 1, rc.lines.find(l => l.id === 'F:U-trough').amount > 0 ? 1 : 0, 0);
 
 /* 11 — Ten cases run on the J&H website (14-Nov-2026), same geometry as J&H's standard screws.
    Speed and the J&H power formula must match J&H. [id, rho, λ, fill %, t/h, Lh, H, D, J&H rpm, J&H kW] */

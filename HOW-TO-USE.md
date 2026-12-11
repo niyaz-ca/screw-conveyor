@@ -91,7 +91,19 @@ A CEMA power figure is shown as a single reference line in *Calculation details*
 
 ## Checking it still works
 
-Open **`tests.html`**. It runs 55 checks, including 10 cases run on the J&H website, against J&H, the CEMA worked example and catalog weights. Every row should say **PASS**. Run it again after anyone changes the formulas.
+Open **`tests.html`**. It runs 67 checks: 10 cases run on the J&H website, the CEMA worked example, catalog weights, input validation and security. Every row should say **PASS**. Run it again after anyone changes the formulas.
+
+## Quality and security
+
+Before release the app was tested the way a software company tests a product:
+
+- **Accuracy**: 67 automated checks against J&H, CEMA and catalog data.
+- **Engineering logic**: 84,000 rule checks. For example, more capacity always means more power, a longer conveyor always weighs and costs more, an accepted design is always within its sag, torque and speed limits, and the price build-up always adds up.
+- **Robustness**: 20,000 random designs, including deliberately wrong inputs (blank, negative, text, huge), with no crash and no blank or negative result.
+- **Security**: imported project and rates files are checked field by field. Unknown fields are dropped, choices must be valid, text is length-limited and numbers must be real. A test file with hostile code in 104 places was imported with nothing run. A browser safety policy (Content-Security-Policy) also blocks any injected or remote code, and the app makes no network calls.
+- **Excel**: files open in Excel without repair. Text that looks like a formula (`=`, `+`, `@`) is stored as plain text, so it cannot run.
+- **Data safety**: Save warns before replacing a project with the same name, and says so if the browser cannot store data (private mode or full storage).
+
 
 ## Limits — when to get a detailed design
 
