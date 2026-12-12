@@ -58,6 +58,14 @@ Which sections you leave open or folded is remembered.
   - **BOQ**: project summary, then the yellow **rate cells** (four all-in AED/kg rates, overhead, contingency, profit, quantity), then the item table and the price build-up. Every amount is a live formula, so **change a yellow cell in Excel and the whole sheet recalculates**. Bought-out unit prices are yellow too. Lines you priced by hand in the app are marked *[price fixed by estimator]*.
   - **Purchase list**: stock sizes, length, net kg, wastage % and buy kg. This sheet is for purchasing.
   - **Design**: duty, screw, speed and power, construction, and all the design checks.
+- **Export Word** downloads a techno-commercial proposal (`Proposal_<project>_<tag>.docx`), ready to edit and send:
+  - **Letter block**: date, our reference, client, your reference, attention, and the subject. A blank subject becomes "Supply of screw conveyor <tag> — <t/h> <material>".
+  - **1 · Scope of supply**, written from the design: screw, shafts, casing, spouts, bearings and seals, drive, supports, finish, any extras you ticked, and shop testing.
+  - **2 · Technical datasheet**: duty, screw size and speed, absorbed power, motor, shaft and pipe, hangers, materials, approximate weight.
+  - **3 · Commercial offer**: unit price × quantity, VAT and grand total, then validity, delivery, delivery basis and payment terms. The figures are rounded so the printed sums check exactly.
+  - **4 · Exclusions** (an extra you ticked, such as installation or a control panel, is taken off this list) and **5 · General terms**.
+
+  Fill these in section 8 first: attention, our reference, subject, VAT %, validity, delivery weeks, delivery basis, payment terms. Your company name, address and signatory come from `SC.COMPANY` at the end of `js/data.js`. Until that is filled, the proposal shows bracketed placeholders such as *[Your company name]*. If the design is "Not acceptable", the app asks before exporting and lists the problems in red at the end. Remove that note before sending.
 
 > Projects are saved inside the browser on this PC. Clearing the browser history can delete them, so download a backup file regularly.
 
@@ -91,13 +99,13 @@ A CEMA power figure is shown as a single reference line in *Calculation details*
 
 ## Checking it still works
 
-Open **`tests.html`**. It runs 67 checks: 10 cases run on the J&H website, the CEMA worked example, catalog weights, input validation and security. Every row should say **PASS**. Run it again after anyone changes the formulas.
+Open **`tests.html`**. It runs 69 checks: 10 cases run on the J&H website, the CEMA worked example, catalog weights, input validation and security. Every row should say **PASS**. Run it again after anyone changes the formulas.
 
 ## Quality and security
 
 Before release the app was tested the way a software company tests a product:
 
-- **Accuracy**: 67 automated checks against J&H, CEMA and catalog data.
+- **Accuracy**: 69 automated checks against J&H, CEMA and catalog data.
 - **Engineering logic**: 84,000 rule checks. For example, more capacity always means more power, a longer conveyor always weighs and costs more, an accepted design is always within its sag, torque and speed limits, and the price build-up always adds up.
 - **Robustness**: 20,000 random designs, including deliberately wrong inputs (blank, negative, text, huge), with no crash and no blank or negative result.
 - **Security**: imported project and rates files are checked field by field. Unknown fields are dropped, choices must be valid, text is length-limited and numbers must be real. A test file with hostile code in 104 places was imported with nothing run. A browser safety policy (Content-Security-Policy) also blocks any injected or remote code, and the app makes no network calls.
@@ -124,6 +132,8 @@ app/
   js/ui.js        ← screens, saving, printing
   js/xlsx.js      ← Excel file writer (no internet or add-ins needed)
   js/export.js    ← what goes into the Excel BOQ
+  js/docx.js      ← the Word proposal (letter, scope, datasheet, prices, terms)
+  js/zip.js       ← file packaging shared by the Excel and Word exports
 ```
 
 To add a material or change a default, edit `js/data.js`. The comments in the file say what each number is. Or ask Claude Code to do it.

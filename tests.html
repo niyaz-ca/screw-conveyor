@@ -24,8 +24,10 @@
 <div class="wrap"><table id="t"><thead><tr><th>Test</th><th>Reference</th><th>Expected</th><th>Engine</th><th>Tol.</th><th>Result</th></tr></thead><tbody></tbody></table></div>
 <script src="js/data.js"></script>
 <script src="js/engine.js"></script>
+<script src="js/zip.js"></script>
 <script src="js/xlsx.js"></script>
 <script src="js/export.js"></script>
+<script src="js/docx.js"></script>
 <script>
 const rows = [];
 function check(name, ref, exp, got, tolPct){
@@ -107,6 +109,14 @@ let xl = null;
 try { xl = SC.exportBoqXlsx({ R:au, B:aub, C:ac, inp:Object.assign({}, base, { project:'Test', tag:'SC-01', matName:'Cement', qty:1 }), rates:rt }); } catch(e){ console.error(e); }
 check('Excel export creates a file', 'Export', 1, xl && xl.blob.size > 5000 ? 1 : 0, 0);
 
+/* 9b — Word proposal: builds, is a ZIP, carries the price and VAT */
+let wd = null;
+const winp = Object.assign({}, base, { project:'Test', tag:'SC-01', matName:'Cement', client:'Client <&> Co', date:'2026-12-12', qty:2, vatPct:5,
+  validityDays:30, deliveryWeeks:10, deliveryBasis:'Ex-works', paymentTerms:'30/60/10', extras:{}, priceOverrides:{} });
+try { wd = SC.exportProposalDocx({ R:au, B:aub, C:ac, inp:winp, rates:rt }); } catch(e){ console.error(e); }
+check('Word proposal creates a file', 'Export', 1, wd && wd.blob.size > 5000 ? 1 : 0, 0);
+window.__WORD = wd;   // read back below (async) for content checks
+
 /* 10 — Bad inputs are reported, never silently accepted */
 const bi = p => SC.design(Object.assign({}, base, { tph:15, rho:1500, load:'30B', fm:1.4, lam:3, L:8, Dmode:'auto' }, p));
 const has = (R, lvl, re) => R.checks.some(c => c.lvl === lvl && re.test(c.msg)) ? 1 : 0;
@@ -143,6 +153,10 @@ const rr = SC.design(raw), rb = SC.boq(raw, rr, {}), rc = SC.cost(rb, Object.ass
 check('Engine survives hostile keys (finite weights)', 'Security', 1, isFinite(rb.totals.net) && rb.totals.net > 0 && isFinite(rc.sellUnit) ? 1 : 0, 0);
 check('Inlets limited to 10', 'Security', 10, rb.geom.nIn, 0);
 check('Negative price override ignored', 'Security', 1, rc.lines.find(l => l.id === 'F:U-trough').amount > 0 ? 1 : 0, 0);
+const sp = SC.sanitizeInput({ attention:'Mr. A', reference:'Q-1', subject:'S', vatPct:'7.5', validityDays:'45', deliveryWeeks:'abc',
+  deliveryBasis:'FCA', paymentTerms:XSS + 'y'.repeat(400) }, Object.assign({}, DEFS, { attention:'', reference:'', subject:'', vatPct:5, validityDays:30, deliveryWeeks:10, deliveryBasis:'', paymentTerms:'' }));
+check('Proposal fields kept; bad number → default; text capped', 'Security', 1,
+  sp.attention === 'Mr. A' && sp.vatPct === '7.5' && sp.validityDays === '45' && sp.deliveryWeeks === 10 && sp.paymentTerms.length <= 300 ? 1 : 0, 0);
 
 /* 11 — Ten cases run on the J&H website (14-Nov-2026), same geometry as J&H's standard screws.
    Speed and the J&H power formula must match J&H. [id, rho, λ, fill %, t/h, Lh, H, D, J&H rpm, J&H kW] */

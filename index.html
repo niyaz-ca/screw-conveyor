@@ -25,6 +25,7 @@
     <button class="btn" id="btnOpen" title="Open a saved project or import a file">Open</button>
     <button class="btn" id="btnSave" title="Save this project in this browser">Save</button>
     <button class="btn" id="btnXlsx" title="Download BOQ, purchase list and design summary as an Excel workbook">Export Excel</button>
+    <button class="btn" id="btnDocx" title="Download a techno-commercial proposal as a Word document">Export Word</button>
     <button class="btn primary" id="btnPrint" title="Print or save as PDF">Print / PDF</button>
   </div>
 </header>
@@ -64,7 +65,7 @@
       <li><b>Read the results on the right.</b> Green = design OK. Orange = OK, read the notes. Red = not acceptable; the red line says what to change.</li>
       <li><b>Adjust if needed.</b> Open sections 2–7 only to change something: a thicker flight, stainless trough, support legs, a VFD… Every folded heading shows its current settings.</li>
       <li><b>BOQ &amp; cost tab:</b> check the all-in rates above the table (set once, remembered). Type a vendor price in any Amount box to use it instead of the calculated one.</li>
-      <li><b>Save, then Print / PDF or Export Excel.</b> Fill section 8 so the documents carry the client, project and tag.</li>
+      <li><b>Save, then Print / PDF, Export Excel or Export Word.</b> Fill section 8 first: client, attention, reference, VAT, validity, delivery and payment terms all go on the documents. <b>Export Word</b> makes a ready-to-edit techno-commercial proposal.</li>
     </ol>
 
     <h4>How the design is calculated</h4>
@@ -100,8 +101,10 @@
 
 <script src="js/data.js"></script>
 <script src="js/engine.js"></script>
+<script src="js/zip.js"></script>
 <script src="js/xlsx.js"></script>
 <script src="js/export.js"></script>
+<script src="js/docx.js"></script>
 <script src="js/ui.js"></script>
 </body>
 </html>

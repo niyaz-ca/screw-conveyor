@@ -21,6 +21,8 @@
     drive:'gm_direct', serviceFactor:1.25,
     trough:'U', mocScrew:'MS', mocTrough:'MS', mocStruct:'MS', tTr:'', tCv:'', tEnd:'', trSec:3, covers:true,
     inlets:1, outlets:1, legH:0, endBearing:'flange', seal:'gland', paintInside:true, paintSpec:'',
+    attention:'', reference:'', subject:'', vatPct:5, validityDays:30, deliveryWeeks:10, deliveryBasis:'Ex-works, our factory',
+    paymentTerms:'30 % advance with order, 60 % before dispatch, 10 % after commissioning',
     extras:{}, priceOverrides:{}
   });
 
@@ -186,6 +188,14 @@
         ${field('preparedBy','Prepared by',{type:'text'})}
         ${field('date','Date',{type:'date'})}
         ${field('rev','Revision',{type:'text'})}
+        ${field('attention','Attention (contact person)',{type:'text'})}
+        ${field('reference','Our reference',{type:'text', help:'Quotation / proposal number printed on the Word proposal.'})}
+        ${field('subject','Subject',{type:'text', help:'Blank = "Supply of screw conveyor" with the tag and capacity.'})}
+        ${field('vatPct','VAT',{unit:'%', help:'Shown on the Word proposal. 5 % in the UAE.'})}
+        ${field('validityDays','Offer validity',{unit:'days'})}
+        ${field('deliveryWeeks','Delivery',{unit:'weeks', help:'From receipt of order and advance payment.'})}
+        ${field('deliveryBasis','Delivery basis',{type:'text', help:'e.g. Ex-works, FCA, DAP site.'})}
+        ${field('paymentTerms','Payment terms',{type:'text'})}
       </div>`)}
     </div>`;
   }
@@ -548,6 +558,17 @@
       e.target.value = '';
     };
     rd.readAsText(f);
+  });
+
+  /* ---------- Word proposal ---------- */
+  $('#btnDocx').addEventListener('click', () => {
+    if (S.R.status === 'fail' && !confirm('The design is marked "Not acceptable". Export the proposal anyway?\n\n(The problems are listed in red at the end of the document — remove them before sending.)')) return;
+    try {
+      const x = SC.exportProposalDocx(S);
+      const a = document.createElement('a'); a.href = URL.createObjectURL(x.blob); a.download = x.filename;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+      toast(SC.COMPANY && SC.COMPANY.name ? 'Word proposal downloaded' : 'Word proposal downloaded — add your company details in js/data.js (SC.COMPANY)');
+    } catch(err){ alert('Word export failed: ' + err.message); }
   });
 
   /* ---------- Excel export (BOQ, purchase list, design) ---------- */

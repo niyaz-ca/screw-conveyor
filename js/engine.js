@@ -585,7 +585,8 @@
     mocScrew: keysOf(D_.mocs), mocTrough: keysOf(D_.mocs), mocStruct: keysOf(D_.mocs),
     endBearing: keysOf(D_.endBearings), seal: keysOf(D_.seals)
   };
-  const TEXT = { client:120, project:120, tag:60, preparedBy:80, date:10, rev:20, matName:120, paintSpec:200 };
+  const TEXT = { client:120, project:120, tag:60, preparedBy:80, date:10, rev:20, matName:120, paintSpec:200,
+                 attention:120, reference:60, subject:160, deliveryBasis:80, paymentTerms:300 };
   const BOOL = ['covers', 'paintInside'];
   const cleanNum = (v, d) => (typeof v === 'number' && isFinite(v)) ? v
                             : (typeof v === 'string' && v.length <= 20 && (v.trim() === '' || isFinite(parseFloat(v)))) ? v : d;

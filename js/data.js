@@ -299,3 +299,15 @@ SC.DEFAULT_RATES = {
   wPipe: 5,            // wastage % — pipe
   wBar: 10             // wastage % — round bar
 };
+
+/* Your company — printed on the Word proposal. Edit once; blank fields are left out.
+   (Bracketed placeholders appear on the proposal until these are filled in.) */
+SC.COMPANY = {
+  name: '',            // e.g. 'ABC Engineering LLC'
+  address: '',         // e.g. 'P.O. Box 1234, Dubai, United Arab Emirates'
+  phone: '',
+  email: '',
+  web: '',
+  signatory: '',       // name of the person who signs proposals (blank = "Prepared by" field)
+  title: ''            // e.g. 'Sales Manager'
+};
